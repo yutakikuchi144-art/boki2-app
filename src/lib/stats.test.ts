@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { createRng } from './rng'
-import { quickQueue, streak } from './stats'
+import { categoryOfQid, quickQueue, reviewBreakdown, streak, topicQueue } from './stats'
 import { emptyData, type Attempt } from './storage'
 
 const att = (day: string, topic = 'リース', correct = true): Attempt => ({
@@ -21,4 +21,17 @@ it('5分モードは苦手な論点から5問', () => {
   const q = quickQueue(d, createRng(1))
   expect(q).toHaveLength(5)
   expect(new Set(q.map((x) => x.qid)).size).toBe(5)
+})
+
+it('計算ドリルの論点は数字を変えて5問、パターンを順に回す', () => {
+  const q = topicQueue('差異分析', createRng(3))
+  expect(q).toHaveLength(5)
+  expect(new Set(q.map((x) => x.qid)).size).toBe(3)
+  expect(q.every((x) => categoryOfQid(x.qid) === '工業簿記')).toBe(true)
+})
+
+it('計算ドリルの復習は「工業」に数える', () => {
+  const d = emptyData()
+  d.review = { 'calc-cvp-unit': { qid: 'calc-cvp-unit', stage: 0, due: '2026-12-15' } }
+  expect(reviewBreakdown(d, '2026-12-15')).toMatchObject({ total: 1, kogyo: 1 })
 })

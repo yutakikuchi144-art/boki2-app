@@ -101,11 +101,11 @@ export function Home() {
           <div className="entry-title">仕訳ドリル</div>
           <div className="sub small">第1問・第4問</div>
         </a>
-        <div className="card entry disabled" aria-disabled="true">
+        <a className="card entry" href={href('/drill')}>
           <CalcIcon />
           <div className="entry-title">工業簿記の計算</div>
-          <div className="sub small">第5問（第2段階で追加）</div>
-        </div>
+          <div className="sub small">第5問（差異分析・CVP）</div>
+        </a>
         <div className="card entry disabled" aria-disabled="true">
           <ListIcon />
           <div className="entry-title">決算整理</div>

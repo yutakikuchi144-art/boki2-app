@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { AccountPicker } from '../components/AccountPicker'
 import { BackIcon, LinkIcon, PlusIcon } from '../components/Icons'
+import { CALC_BY_ID } from '../data/calc'
 import { TEMPLATE_BY_ID } from '../data/journal'
+import { CalcQuestion } from './CalcQuestion'
 import type { Generated, JournalTemplate } from '../data/journal/types'
 import { dateKey } from '../lib/dates'
 import { formatAmountInput, parseAmount, yen } from '../lib/format'
@@ -20,7 +22,7 @@ const MODE_LABEL: Record<DrillMode, string> = {
   review: '今日の復習',
   quick: '5分モード',
   mix: 'ミックス（商業）',
-  kogyo: 'ミックス（工業）',
+  kogyo: 'ミックス（工業仕訳）',
 }
 
 const COMMON = ['現金', '当座預金', '普通預金', '売掛金', '買掛金', '未収入金', '未払金']
@@ -106,6 +108,26 @@ export function JournalDrill({ mode, tag }: { mode: DrillMode; tag?: string }) {
   }
 
   const item = queue[index]
+  const onDone = (ok: boolean) => {
+    setLog((l) => [...l, ok])
+    setIndex((i) => i + 1)
+    window.scrollTo(0, 0)
+  }
+  const calc = CALC_BY_ID.get(item.qid)
+  if (calc) {
+    return (
+      <CalcQuestion
+        key={`${index}-${item.qid}`}
+        title={title}
+        index={index}
+        total={queue.length}
+        tpl={calc}
+        seed={item.seed}
+        reviewMode={mode === 'review'}
+        onDone={onDone}
+      />
+    )
+  }
   const tpl = TEMPLATE_BY_ID.get(item.qid)!
   return (
     <Question
@@ -116,16 +138,12 @@ export function JournalDrill({ mode, tag }: { mode: DrillMode; tag?: string }) {
       total={queue.length}
       tpl={tpl}
       seed={item.seed}
-      onDone={(ok) => {
-        setLog((l) => [...l, ok])
-        setIndex((i) => i + 1)
-        window.scrollTo(0, 0)
-      }}
+      onDone={onDone}
     />
   )
 }
 
-function DrillHeader({ title, index, total }: { title: string; index: number; total: number }) {
+export function DrillHeader({ title, index, total }: { title: string; index: number; total: number }) {
   return (
     <div>
       <div className="row">

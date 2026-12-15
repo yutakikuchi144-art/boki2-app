@@ -1,3 +1,4 @@
+import { CALC_BY_ID, CALC_TEMPLATES, CALC_TOPICS } from '../data/calc'
 import { JOURNAL_TEMPLATES, JOURNAL_TOPICS, TEMPLATE_BY_ID } from '../data/journal'
 import { addDays, dateKey } from './dates'
 import type { Rng } from './rng'
@@ -10,7 +11,18 @@ export type Category = (typeof CATEGORIES)[number]
 
 export const TARGET_RATE = 0.8
 
+/** 仕訳ドリルと計算ドリルを合わせた論点の一覧 */
+export const ALL_TOPICS: { topic: string; group: '商業' | '工業'; kind: 'journal' | 'calc'; count: number }[] = [
+  ...JOURNAL_TOPICS.map((t) => ({ ...t, kind: 'journal' as const })),
+  ...CALC_TOPICS.map((t) => ({ ...t, kind: 'calc' as const })),
+]
+
+const ALL_IDS: { id: string; topic: string }[] = [...JOURNAL_TEMPLATES, ...CALC_TEMPLATES]
+const idsOfTopic = (topic: string) => ALL_IDS.filter((t) => t.topic === topic).map((t) => t.id)
+const isCalcTopic = (topic: string) => CALC_TOPICS.some((t) => t.topic === topic)
+
 export function categoryOfQid(qid: string): Category | null {
+  if (CALC_BY_ID.has(qid)) return '工業簿記'
   const t = TEMPLATE_BY_ID.get(qid)
   if (t) return t.group === '工業' ? '工業簿記' : '仕訳'
   return null
@@ -39,7 +51,7 @@ export function categoryRates(data: AppData): Record<Category, Rate> {
 
 /** 論点ごとの正答率（直近20回） */
 export function topicRates(data: AppData): { topic: string; group: string; r: Rate }[] {
-  return JOURNAL_TOPICS.map(({ topic, group }) => ({
+  return ALL_TOPICS.map(({ topic, group }) => ({
     topic,
     group,
     r: rateOf(data.attempts.filter((a) => a.topic === topic).slice(-20)),
@@ -68,13 +80,16 @@ const seedOf = (r: Rng) => r.int(1, 2 ** 30)
 export function reviewQueue(data: AppData, r: Rng, today = dateKey()): QueueItem[] {
   const ids = dueItems(data.review, today)
     .map((x) => x.qid)
-    .filter((q) => TEMPLATE_BY_ID.has(q))
+    .filter((q) => TEMPLATE_BY_ID.has(q) || CALC_BY_ID.has(q))
   return r.shuffle(ids).map((qid) => ({ qid, seed: seedOf(r) }))
 }
 
 export function topicQueue(topic: string, r: Rng, max = 10): QueueItem[] {
-  const ids = JOURNAL_TEMPLATES.filter((t) => t.topic === topic).map((t) => t.id)
-  return r.shuffle(ids).slice(0, max).map((qid) => ({ qid, seed: seedOf(r) }))
+  const ids = idsOfTopic(topic)
+  if (!isCalcTopic(topic)) return r.shuffle(ids).slice(0, max).map((qid) => ({ qid, seed: seedOf(r) }))
+  // 計算ドリルはパターンが少ないので、数字を変えながら5問（同じパターンが続かないよう順に回す）
+  const order = r.shuffle(ids)
+  return Array.from({ length: Math.min(5, max) }, (_, i) => ({ qid: order[i % order.length], seed: seedOf(r) }))
 }
 
 export function mixQueue(r: Rng, n = 10, group?: '商業' | '工業'): QueueItem[] {
@@ -92,8 +107,8 @@ export function quickQueue(data: AppData, r: Rng, n = 5): QueueItem[] {
   const focus = attempted.length ? ordered.slice(0, 3) : ordered.slice(0, n)
   const picked: string[] = []
   const tryPick = (topic: string) => {
-    const cands = JOURNAL_TEMPLATES.filter((t) => t.topic === topic && !picked.includes(t.id))
-    if (cands.length) picked.push(r.pick(cands).id)
+    const cands = idsOfTopic(topic).filter((id) => !picked.includes(id))
+    if (cands.length) picked.push(r.pick(cands))
   }
   for (let i = 0; picked.length < n && i < n * 3; i++) tryPick(focus[i % focus.length])
   for (const topic of ordered) if (picked.length < n) tryPick(topic)

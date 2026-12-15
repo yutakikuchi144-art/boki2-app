@@ -723,3 +723,186 @@ a {
 .switch[aria-checked='true']::after {
   left: 25px;
 }
+
+/* ---------- 工業簿記の計算ドリル ---------- */
+.btn-small {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.given {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.given th,
+.given td {
+  border-top: 1px solid var(--line);
+  padding: 6px 4px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.given th {
+  font-weight: 500;
+  color: var(--sub);
+  width: 42%;
+}
+
+.given td {
+  color: var(--text);
+}
+
+.calc-field + .calc-field {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.calc-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.stage {
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 0 8px;
+  background: var(--bar);
+  color: var(--sub);
+  flex: none;
+}
+
+.stage.final {
+  background: var(--ai-pale);
+  color: var(--ai);
+}
+
+.calc-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calc-input-row .amount-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.unit {
+  width: 2.5em;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+  margin-right: calc(2.5em + 8px);
+}
+
+.seg button {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--input);
+  background: var(--card);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.seg button.on {
+  background: var(--ai);
+  border-color: var(--ai);
+  color: var(--on-ai);
+  font-weight: 700;
+}
+
+.calc-ans .amt {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.dir-word {
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 12px;
+}
+
+.formulas {
+  margin: 10px 0 0;
+  padding-left: 1.2em;
+  color: var(--body);
+}
+
+/* 図（SVG） */
+.figure {
+  width: 100%;
+  max-width: 520px;
+  display: block;
+  margin: 0 auto 6px;
+  font-family: 'Inter', 'Noto Sans JP', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.fig-std {
+  fill: var(--bar);
+  stroke: var(--input);
+}
+
+.fig-fav {
+  fill: var(--ai-pale);
+  stroke: var(--ai);
+  fill-opacity: 0.9;
+}
+
+.fig-unfav {
+  fill: var(--or-pale);
+  stroke: var(--or);
+  fill-opacity: 0.9;
+}
+
+.fig-text {
+  fill: var(--text);
+}
+
+.fig-sub {
+  fill: var(--sub);
+}
+
+.fig-axis {
+  stroke: var(--sub);
+  stroke-width: 1;
+  fill: none;
+}
+
+.fig-axis.dashed {
+  stroke-dasharray: 3 3;
+  stroke: var(--input);
+}
+
+.fig-line {
+  stroke-width: 2;
+  fill: none;
+}
+
+.fig-line.ai {
+  stroke: var(--ai);
+}
+
+.fig-line.or {
+  stroke: var(--or);
+}
+
+.fig-dot {
+  fill: var(--text);
+}

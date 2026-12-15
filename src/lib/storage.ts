@@ -23,6 +23,8 @@ export interface Attempt {
   seed: number
   /** 間違えたときだけ自分の答えを残す（Markdown書き出し用） */
   userLines?: UserLine[]
+  /** 計算ドリルで間違えたときの自分の答え */
+  userAnswers?: { id: string; value: number | null; dir?: 'fav' | 'unfav' }[]
 }
 
 export interface Settings {

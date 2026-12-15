@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { ChartIcon, DrillIcon, GearIcon, HomeIcon } from './components/Icons'
-import { JOURNAL_TOPICS } from './data/journal'
 import { DrillMenu } from './pages/DrillMenu'
 import { Home } from './pages/Home'
 import { JournalDrill, type DrillMode } from './pages/JournalDrill'
 import { Records } from './pages/Records'
 import { Settings } from './pages/Settings'
 import { href, useRoute } from './lib/router'
+import { ALL_TOPICS } from './lib/stats'
 import { useAppData } from './lib/storage'
 
 const MODES: DrillMode[] = ['review', 'quick', 'mix', 'kogyo']
@@ -21,7 +21,7 @@ export function App() {
 
   const tag = params.get('tag') ?? undefined
   const mode = params.get('mode') as DrillMode | null
-  const hasTopic = !!tag && JOURNAL_TOPICS.some((t) => t.topic === tag)
+  const hasTopic = !!tag && ALL_TOPICS.some((t) => t.topic === tag)
 
   let page: React.ReactNode
   let tab = 'home'
