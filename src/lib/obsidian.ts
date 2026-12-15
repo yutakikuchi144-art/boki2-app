@@ -17,3 +17,14 @@ export function obsidianUrl(s: ObsidianSettings, topic: string): string {
   const file = folder ? `${folder}/${noteNameFor(s, topic)}` : noteNameFor(s, topic)
   return `obsidian://open?vault=${encodeURIComponent(s.vault)}&file=${encodeURIComponent(file)}`
 }
+
+/** ノート → アプリ：論点のドリルを開くURL（例：https://…/boki2-app/#/drill?tag=連結） */
+export function appTopicUrl(appBase: string, topic: string): string {
+  const base = appBase.endsWith('/') ? appBase : `${appBase}/`
+  return `${base}#/drill?tag=${encodeURIComponent(topic)}`
+}
+
+/** 論点ごとの対応表をMarkdownの一覧にする（Obsidianのノートに貼る用） */
+export function topicLinksMarkdown(appBase: string, topics: readonly string[]): string {
+  return topics.map((t) => `- [${t}](${appTopicUrl(appBase, t)})`).join('\n')
+}

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { DEFAULT_OBSIDIAN, type ObsidianSettings } from './obsidian'
 import type { ReviewMap } from './review'
+import { DEFAULT_PLAN, INITIAL_TIMER, type TimerPlan, type TimerState } from './timer'
 
 export interface UserLine {
   side: 'debit' | 'credit'
@@ -30,6 +31,8 @@ export interface Attempt {
 export interface Settings {
   dark: boolean
   obsidian: ObsidianSettings
+  /** 模試タイマーの目安時間と解く順 */
+  timerPlan: TimerPlan
 }
 
 export interface AppData {
@@ -46,7 +49,7 @@ export function emptyData(): AppData {
     schema: 1,
     attempts: [],
     review: {},
-    settings: { dark: false, obsidian: { ...DEFAULT_OBSIDIAN, noteMap: {} } },
+    settings: { dark: false, obsidian: { ...DEFAULT_OBSIDIAN, noteMap: {} }, timerPlan: { ...DEFAULT_PLAN, minutes: { ...DEFAULT_PLAN.minutes } } },
   }
 }
 
@@ -86,8 +89,18 @@ export function normalize(raw: unknown): AppData {
     settings: {
       dark: !!r.settings?.dark,
       obsidian: { ...base.settings.obsidian, ...(r.settings?.obsidian ?? {}) },
+      timerPlan: normalizePlan(r.settings?.timerPlan),
     },
   }
+}
+
+function normalizePlan(p: Partial<TimerPlan> | undefined): TimerPlan {
+  const minutes = { ...DEFAULT_PLAN.minutes }
+  for (const k of [0, 1, 2, 3, 4, 5] as const) {
+    const v = p?.minutes?.[k]
+    if (typeof v === 'number' && v >= 0 && v <= 90) minutes[k] = Math.round(v)
+  }
+  return { minutes, order: p?.order === 'number' ? 'number' : 'kogyo' }
 }
 
 let backend: StorageBackend = localBackend
@@ -139,4 +152,26 @@ export function importJson(text: string): { attempts: number; review: number } {
   const data = normalize(parsed?.data ?? parsed)
   updateData(() => data)
   return { attempts: data.attempts.length, review: Object.keys(data.review).length }
+}
+
+// ---------- 模試タイマーの進行状況（記録とは別に、この端末だけに保存） ----------
+
+const TIMER_KEY = 'boki2-app/timer'
+
+export function loadTimer(): TimerState {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TIMER_KEY) ?? 'null')
+    if (raw && typeof raw.elapsedBefore === 'number' && Array.isArray(raw.laps)) return { ...INITIAL_TIMER, ...raw }
+  } catch {
+    // 壊れていたら最初から
+  }
+  return INITIAL_TIMER
+}
+
+export function saveTimer(s: TimerState) {
+  try {
+    localStorage.setItem(TIMER_KEY, JSON.stringify(s))
+  } catch {
+    // 保存できなくてもタイマーは動く
+  }
 }

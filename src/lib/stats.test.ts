@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { createRng } from './rng'
-import { categoryOfQid, quickQueue, reviewBreakdown, streak, topicQueue } from './stats'
+import { READINESS_GROUPS, categoryOfQid, quickQueue, readiness, reviewBreakdown, streak, topicQueue } from './stats'
 import { emptyData, type Attempt } from './storage'
 
 const att = (day: string, topic = 'リース', correct = true): Attempt => ({
@@ -34,4 +34,23 @@ it('計算ドリルの復習は「工業」に数える', () => {
   const d = emptyData()
   d.review = { 'calc-cvp-unit': { qid: 'calc-cvp-unit', stage: 0, due: '2026-12-15' } }
   expect(reviewBreakdown(d, '2026-12-15')).toMatchObject({ total: 1, kogyo: 1 })
+})
+
+it('受験の目安：8論点すべてに論点が割り当てられ、10回以上・70%以上で合格圏', () => {
+  expect(READINESS_GROUPS).toHaveLength(8)
+  const d = emptyData()
+  expect(readiness(d).readyCount).toBe(0)
+  // 商業の仕訳：10回中7回正解 → 合格圏
+  d.attempts = Array.from({ length: 10 }, (_, i) => att('2026-12-14', 'リース', i < 7))
+  // 差異分析：5回全問正解でも回数不足
+  d.attempts.push(...Array.from({ length: 5 }, () => att('2026-12-14', '差異分析', true)))
+  // 連結：10回中6回 → 70%未満
+  d.attempts.push(...Array.from({ length: 10 }, (_, i) => ({ ...att('2026-12-14', '連結', i < 6), qid: 'cons-s1' })))
+  const r = readiness(d)
+  const by = new Map(r.groups.map((g) => [g.name, g]))
+  expect(by.get('商業の仕訳')!.ready).toBe(true)
+  expect(by.get('差異分析')!.ready).toBe(false)
+  expect(by.get('連結')!.ready).toBe(false)
+  expect(r.readyCount).toBe(1)
+  expect(r.allReady).toBe(false)
 })

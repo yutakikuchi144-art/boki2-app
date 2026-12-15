@@ -1031,3 +1031,93 @@ details.card > summary {
   align-items: center;
   margin: -8px 0 0;
 }
+
+/* ---------- 記録：受験の目安（8分割のバー） ---------- */
+.seg-bar {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.seg-bar span {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--bar);
+}
+
+.seg-bar span.on {
+  background: var(--ai);
+}
+
+.seg.three {
+  grid-template-columns: repeat(3, 1fr);
+  margin-right: 0;
+}
+
+/* ---------- 設定：Obsidianの対応表 ---------- */
+.note-map > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: var(--ai);
+}
+
+.note-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.icon-btn {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ---------- 模試タイマー ---------- */
+.timer-main {
+  text-align: center;
+}
+
+.timer-big {
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+
+.timer-main.over .timer-big,
+.seg-now.over .num {
+  color: var(--or-num);
+}
+
+.seg-now.over {
+  border-color: var(--or);
+  background: var(--or-pale);
+}
+
+.timer-row.current {
+  background: var(--ai-pale);
+  margin: 0 -16px;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.timer-entry {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+}

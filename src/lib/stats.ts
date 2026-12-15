@@ -148,3 +148,41 @@ export function reviewBreakdown(data: AppData, today = dateKey()) {
   }
   return { total: journal + kogyo + kessan + cons, journal, kogyo, kessan, cons }
 }
+
+// ---------- 受験の目安（8論点） ----------
+
+export const READY_RATE = 0.7
+/** 正答率を判定するのに必要な解答数（少ない回数の100%で「合格圏」としないため） */
+export const READY_MIN_ATTEMPTS = 10
+/** 直近何回の解答で判定するか */
+const READY_WINDOW = 30
+
+/** 試験の大問・得点源に合わせてまとめた8論点 */
+export const READINESS_GROUPS: { name: string; exam: string; match: (t: (typeof ALL_TOPICS)[number]) => boolean }[] = [
+  { name: '商業の仕訳', exam: '第1問', match: (t) => t.kind === 'journal' && t.group === '商業' },
+  { name: '工業の仕訳', exam: '第4問', match: (t) => t.kind === 'journal' && t.group === '工業' },
+  { name: '差異分析', exam: '第5問', match: (t) => t.topic === '差異分析' },
+  { name: 'CVP・直接原価計算', exam: '第5問', match: (t) => t.topic === 'CVP分析' || t.topic === '直接原価計算' },
+  { name: '総合原価計算', exam: '第4問・第5問', match: (t) => t.topic === '総合原価計算' },
+  { name: '部門別配賦・配賦差異', exam: '第4問・第5問', match: (t) => t.topic === '部門別配賦' || t.topic === '製造間接費配賦差異' },
+  { name: '決算整理', exam: '第3問', match: (t) => t.kind === 'kessan' },
+  { name: '連結', exam: '第2問', match: (t) => t.kind === 'cons' },
+]
+
+export interface Readiness {
+  name: string
+  exam: string
+  r: Rate
+  ready: boolean
+}
+
+export function readiness(data: AppData): { groups: Readiness[]; readyCount: number; allReady: boolean } {
+  const groups = READINESS_GROUPS.map((g) => {
+    const topics = new Set(ALL_TOPICS.filter(g.match).map((t) => t.topic))
+    const r = rateOf(data.attempts.filter((a) => topics.has(a.topic)).slice(-READY_WINDOW))
+    const ready = r.total >= READY_MIN_ATTEMPTS && (r.rate ?? 0) >= READY_RATE
+    return { name: g.name, exam: g.exam, r, ready }
+  })
+  const readyCount = groups.filter((g) => g.ready).length
+  return { groups, readyCount, allReady: readyCount === groups.length }
+}

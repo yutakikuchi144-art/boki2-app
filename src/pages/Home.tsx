@@ -1,4 +1,4 @@
-import { CalcIcon, ChartIcon, ClockIcon, JournalIcon, ListIcon } from '../components/Icons'
+import { CalcIcon, ChartIcon, ChevronIcon, ClockIcon, JournalIcon, ListIcon, TimerIcon } from '../components/Icons'
 import { formatJapaneseDate } from '../lib/dates'
 import { href } from '../lib/router'
 import { CATEGORIES, TARGET_RATE, categoryRates, reviewBreakdown, streak } from '../lib/stats'
@@ -118,6 +118,15 @@ export function Home() {
           <div className="sub small">第2問（6ステップ）</div>
         </a>
       </div>
+
+      <a className="card list-row timer-entry" href={href('/timer')}>
+        <TimerIcon />
+        <span style={{ flex: 1 }}>
+          <b>模試タイマー</b>
+          <div className="sub small">予想模試を解くときの90分の時間配分（第1〜5問の目安）</div>
+        </span>
+        <ChevronIcon />
+      </a>
     </div>
   )
 }

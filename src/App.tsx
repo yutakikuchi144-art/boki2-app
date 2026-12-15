@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { ChartIcon, DrillIcon, GearIcon, HomeIcon } from './components/Icons'
 import { ConsolidationDrill } from './pages/ConsolidationDrill'
 import { DrillMenu } from './pages/DrillMenu'
+import { MockTimer } from './pages/MockTimer'
 import { Home } from './pages/Home'
 import { JournalDrill, type DrillMode } from './pages/JournalDrill'
 import { Records } from './pages/Records'
@@ -34,6 +35,8 @@ export function App() {
     if (hasTopic) page = <JournalDrill key={`topic-${tag}-${location.hash}`} mode="topic" tag={tag} />
     else if (path === '/drill/journal' && mode && MODES.includes(mode)) page = <JournalDrill key={`mode-${mode}`} mode={mode} />
     else page = <DrillMenu missingTag={tag} section={params.get('section') ?? undefined} />
+  } else if (path === '/timer') {
+    page = <MockTimer />
   } else if (path === '/records') {
     tab = 'records'
     page = <Records />

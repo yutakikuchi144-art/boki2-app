@@ -85,3 +85,23 @@ export const RefreshIcon = (p: P) => (
     <path d="M20 20v-4h-4" />
   </S>
 )
+
+export const CopyIcon = (p: P) => (
+  <S {...p}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h8" />
+  </S>
+)
+
+export const DownloadIcon = (p: P) => (
+  <S {...p}>
+    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+  </S>
+)
+
+export const TimerIcon = (p: P) => (
+  <S {...p}>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l2.5 2.5M9 3h6" />
+  </S>
+)
