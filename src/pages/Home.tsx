@@ -1,0 +1,122 @@
+import { CalcIcon, ChartIcon, ClockIcon, JournalIcon, ListIcon } from '../components/Icons'
+import { formatJapaneseDate } from '../lib/dates'
+import { href } from '../lib/router'
+import { CATEGORIES, TARGET_RATE, categoryRates, reviewBreakdown, streak } from '../lib/stats'
+import { useAppData } from '../lib/storage'
+
+export function Home() {
+  const data = useAppData()
+  const days = streak(data)
+  const rb = reviewBreakdown(data)
+  const rates = categoryRates(data)
+  const minutes = Math.max(1, Math.ceil(rb.total * 1.5))
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div>
+          <div className="sub">{formatJapaneseDate()}</div>
+          <h1 className="page-title" style={{ marginTop: 0 }}>
+            今日の学習
+          </h1>
+        </div>
+        <span className="spacer" />
+        <div style={{ textAlign: 'right' }}>
+          <div className="sub small">連続学習</div>
+          <div className="num" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.2 }}>
+            {days}
+            <span style={{ fontSize: 13, fontWeight: 500 }}> 日</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card review-card">
+        <div className="row">
+          <div>
+            <div className="sub">今日の復習</div>
+            <div className="big num">
+              {rb.total}
+              <span style={{ fontSize: 16, fontWeight: 500 }}> 問</span>
+            </div>
+          </div>
+          <span className="spacer" />
+          {rb.total > 0 && (
+            <div className="row sub small">
+              <ClockIcon />約{minutes}分
+            </div>
+          )}
+        </div>
+        <div className="chips" style={{ margin: '8px 0 12px' }}>
+          <span className="chip">仕訳 {rb.journal}</span>
+          <span className="chip">工業 {rb.kogyo}</span>
+          <span className="chip">決算 {rb.kessan}</span>
+        </div>
+        {rb.total > 0 ? (
+          <a className="btn btn-block" href={href('/drill/journal', { mode: 'review' })}>
+            復習をはじめる
+          </a>
+        ) : (
+          <div className="sub small">今日の復習はありません。新しい論点を解いてみましょう。</div>
+        )}
+      </div>
+
+      <a className="btn btn-block" style={{ minHeight: 52, fontSize: 16 }} href={href('/drill/journal', { mode: 'quick' })}>
+        <ClockIcon />
+        5分モード（苦手論点から5問）
+      </a>
+
+      <div className="card">
+        <h2>仕上がり度</h2>
+        <div className="sub small" style={{ marginBottom: 8 }}>
+          直近の正答率。縦線は目標の{TARGET_RATE * 100}%
+        </div>
+        {CATEGORIES.map((c) => {
+          const r = rates[c]
+          const pct = r.rate === null ? null : Math.round(r.rate * 100)
+          const low = pct !== null && pct < TARGET_RATE * 100
+          return (
+            <div className="meter-row" key={c}>
+              <div className="meter-label">
+                <span>{c}</span>
+                <span className={`num${low ? ' low-text' : ''}`}>
+                  {pct === null ? <span className="sub">未学習</span> : `${pct}%`}
+                  {low && <span className="small">（目標未満）</span>}
+                </span>
+              </div>
+              <div className="meter" role="img" aria-label={`${c} 正答率 ${pct ?? 0}%`}>
+                <div className={`meter-fill${low ? ' low' : ''}`} style={{ width: `${pct ?? 0}%` }} />
+                <div className="meter-target" style={{ left: `${TARGET_RATE * 100}%` }} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="section-title" style={{ marginTop: 20 }}>
+        ドリル
+      </div>
+      <div className="grid2">
+        <a className="card entry" href={href('/drill/journal')}>
+          <JournalIcon />
+          <div className="entry-title">仕訳ドリル</div>
+          <div className="sub small">第1問・第4問</div>
+        </a>
+        <div className="card entry disabled" aria-disabled="true">
+          <CalcIcon />
+          <div className="entry-title">工業簿記の計算</div>
+          <div className="sub small">第5問（第2段階で追加）</div>
+        </div>
+        <div className="card entry disabled" aria-disabled="true">
+          <ListIcon />
+          <div className="entry-title">決算整理</div>
+          <div className="sub small">第3問の部品（第3段階で追加）</div>
+        </div>
+        <div className="card entry disabled" aria-disabled="true">
+          <ChartIcon />
+          <div className="entry-title">連結ステップ</div>
+          <div className="sub small">第2問（第3段階で追加）</div>
+        </div>
+      </div>
+    </div>
+  )
+}

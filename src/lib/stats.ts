@@ -1,0 +1,116 @@
+import { JOURNAL_TEMPLATES, JOURNAL_TOPICS, TEMPLATE_BY_ID } from '../data/journal'
+import { addDays, dateKey } from './dates'
+import type { Rng } from './rng'
+import { dueItems } from './review'
+import type { AppData, Attempt } from './storage'
+
+/** ホームの「仕上がり度」で表示する4分類 */
+export const CATEGORIES = ['工業簿記', '仕訳', '決算整理', '連結'] as const
+export type Category = (typeof CATEGORIES)[number]
+
+export const TARGET_RATE = 0.8
+
+export function categoryOfQid(qid: string): Category | null {
+  const t = TEMPLATE_BY_ID.get(qid)
+  if (t) return t.group === '工業' ? '工業簿記' : '仕訳'
+  return null
+}
+
+export interface Rate {
+  correct: number
+  total: number
+  rate: number | null
+}
+
+function rateOf(list: Attempt[]): Rate {
+  const total = list.length
+  const correct = list.filter((a) => a.correct).length
+  return { correct, total, rate: total ? correct / total : null }
+}
+
+/** 分類ごとの正答率（直近50回） */
+export function categoryRates(data: AppData): Record<Category, Rate> {
+  const out = {} as Record<Category, Rate>
+  for (const c of CATEGORIES) {
+    out[c] = rateOf(data.attempts.filter((a) => categoryOfQid(a.qid) === c).slice(-50))
+  }
+  return out
+}
+
+/** 論点ごとの正答率（直近20回） */
+export function topicRates(data: AppData): { topic: string; group: string; r: Rate }[] {
+  return JOURNAL_TOPICS.map(({ topic, group }) => ({
+    topic,
+    group,
+    r: rateOf(data.attempts.filter((a) => a.topic === topic).slice(-20)),
+  }))
+}
+
+/** 連続学習日数（今日まだ解いていなければ昨日までの連続） */
+export function streak(data: AppData, today = dateKey()): number {
+  const days = new Set(data.attempts.map((a) => a.day))
+  let d = days.has(today) ? today : addDays(today, -1)
+  let n = 0
+  while (days.has(d)) {
+    n++
+    d = addDays(d, -1)
+  }
+  return n
+}
+
+export interface QueueItem {
+  qid: string
+  seed: number
+}
+
+const seedOf = (r: Rng) => r.int(1, 2 ** 30)
+
+export function reviewQueue(data: AppData, r: Rng, today = dateKey()): QueueItem[] {
+  const ids = dueItems(data.review, today)
+    .map((x) => x.qid)
+    .filter((q) => TEMPLATE_BY_ID.has(q))
+  return r.shuffle(ids).map((qid) => ({ qid, seed: seedOf(r) }))
+}
+
+export function topicQueue(topic: string, r: Rng, max = 10): QueueItem[] {
+  const ids = JOURNAL_TEMPLATES.filter((t) => t.topic === topic).map((t) => t.id)
+  return r.shuffle(ids).slice(0, max).map((qid) => ({ qid, seed: seedOf(r) }))
+}
+
+export function mixQueue(r: Rng, n = 10, group?: '商業' | '工業'): QueueItem[] {
+  const ids = JOURNAL_TEMPLATES.filter((t) => !group || t.group === group).map((t) => t.id)
+  return r.shuffle(ids).slice(0, n).map((qid) => ({ qid, seed: seedOf(r) }))
+}
+
+/** 5分モード：正答率の低い論点から5問（論点はシャッフルして混ぜる） */
+export function quickQueue(data: AppData, r: Rng, n = 5): QueueItem[] {
+  const rates = topicRates(data)
+  // 正答率の低い順 → 未学習の論点（シャッフル）の順に並べる
+  const attempted = rates.filter((x) => x.r.total > 0).sort((a, b) => (a.r.rate ?? 0) - (b.r.rate ?? 0))
+  const fresh = r.shuffle(rates.filter((x) => x.r.total === 0))
+  const ordered = [...attempted, ...fresh].map((x) => x.topic)
+  const focus = attempted.length ? ordered.slice(0, 3) : ordered.slice(0, n)
+  const picked: string[] = []
+  const tryPick = (topic: string) => {
+    const cands = JOURNAL_TEMPLATES.filter((t) => t.topic === topic && !picked.includes(t.id))
+    if (cands.length) picked.push(r.pick(cands).id)
+  }
+  for (let i = 0; picked.length < n && i < n * 3; i++) tryPick(focus[i % focus.length])
+  for (const topic of ordered) if (picked.length < n) tryPick(topic)
+  return r.shuffle(picked).map((qid) => ({ qid, seed: seedOf(r) }))
+}
+
+/** 今日の復習の内訳（仕訳・工業・決算） */
+export function reviewBreakdown(data: AppData, today = dateKey()) {
+  const due = dueItems(data.review, today)
+  let journal = 0
+  let kogyo = 0
+  let kessan = 0
+  for (const it of due) {
+    const c = categoryOfQid(it.qid)
+    if (c === '工業簿記') kogyo++
+    else if (c === '仕訳') journal++
+    else if (c === '決算整理') kessan++
+  }
+  return { total: journal + kogyo + kessan, journal, kogyo, kessan }
+}
