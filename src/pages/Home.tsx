@@ -50,6 +50,7 @@ export function Home() {
           <span className="chip">仕訳 {rb.journal}</span>
           <span className="chip">工業 {rb.kogyo}</span>
           <span className="chip">決算 {rb.kessan}</span>
+          {rb.cons > 0 && <span className="chip">連結 {rb.cons}</span>}
         </div>
         {rb.total > 0 ? (
           <a className="btn btn-block" href={href('/drill/journal', { mode: 'review' })}>
@@ -104,18 +105,18 @@ export function Home() {
         <a className="card entry" href={href('/drill')}>
           <CalcIcon />
           <div className="entry-title">工業簿記の計算</div>
-          <div className="sub small">第5問（差異分析・CVP）</div>
+          <div className="sub small">第5問（6種類の計算）</div>
         </a>
-        <div className="card entry disabled" aria-disabled="true">
+        <a className="card entry" href={href('/drill', { section: 'kessan' })}>
           <ListIcon />
           <div className="entry-title">決算整理</div>
-          <div className="sub small">第3問の部品（第3段階で追加）</div>
-        </div>
-        <div className="card entry disabled" aria-disabled="true">
+          <div className="sub small">第3問の部品（仕訳＋P/L・B/S）</div>
+        </a>
+        <a className="card entry" href={href('/drill/cons')}>
           <ChartIcon />
           <div className="entry-title">連結ステップ</div>
-          <div className="sub small">第2問（第3段階で追加）</div>
-        </div>
+          <div className="sub small">第2問（6ステップ）</div>
+        </a>
       </div>
     </div>
   )

@@ -1,21 +1,35 @@
 import { useMemo, useState } from 'react'
-import { AccountPicker } from '../components/AccountPicker'
-import { BackIcon, LinkIcon, PlusIcon } from '../components/Icons'
+import {
+  ConfirmModal,
+  ExplainCard,
+  HintCard,
+  JournalAnswer,
+  JournalInput,
+  Verdict,
+  emptyRows,
+  frequentAccounts,
+  rowsToLines,
+  type Row,
+} from '../components/DrillParts'
+import { BackIcon } from '../components/Icons'
 import { CALC_BY_ID } from '../data/calc'
 import { TEMPLATE_BY_ID } from '../data/journal'
 import { CalcQuestion } from './CalcQuestion'
+import { ConsolidationDrill } from './ConsolidationDrill'
+import { KessanQuestion } from './KessanQuestion'
+import { KESSAN_BY_ID } from '../data/kessan'
+import { CONS_ID } from '../data/consolidation'
 import type { Generated, JournalTemplate } from '../data/journal/types'
 import { dateKey } from '../lib/dates'
-import { formatAmountInput, parseAmount, yen } from '../lib/format'
+import { yen } from '../lib/format'
 import { grade, mergeLines, totals, type GradeResult } from '../lib/grading'
-import { obsidianUrl } from '../lib/obsidian'
 import { applyResult } from '../lib/review'
 import { createRng, randomSeed } from '../lib/rng'
 import { href, navigate } from '../lib/router'
-import { mixQueue, quickQueue, reviewQueue, topicQueue, type QueueItem } from '../lib/stats'
-import { getData, updateData, useAppData, type UserLine } from '../lib/storage'
+import { kessanQueue, mixQueue, quickQueue, reviewQueue, topicQueue, type QueueItem } from '../lib/stats'
+import { getData, updateData, type Attempt } from '../lib/storage'
 
-export type DrillMode = 'topic' | 'review' | 'quick' | 'mix' | 'kogyo'
+export type DrillMode = 'topic' | 'review' | 'quick' | 'mix' | 'kogyo' | 'kessan'
 
 const MODE_LABEL: Record<DrillMode, string> = {
   topic: '論点別',
@@ -23,19 +37,8 @@ const MODE_LABEL: Record<DrillMode, string> = {
   quick: '5分モード',
   mix: 'ミックス（商業）',
   kogyo: 'ミックス（工業仕訳）',
+  kessan: '決算整理ミックス',
 }
-
-const COMMON = ['現金', '当座預金', '普通預金', '売掛金', '買掛金', '未収入金', '未払金']
-
-interface Cell {
-  account: string
-  amount: string
-}
-interface Row {
-  debit: Cell
-  credit: Cell
-}
-const emptyRow = (): Row => ({ debit: { account: '', amount: '' }, credit: { account: '', amount: '' } })
 
 function buildQueue(mode: DrillMode, tag: string | undefined): QueueItem[] {
   const r = createRng(randomSeed())
@@ -49,6 +52,8 @@ function buildQueue(mode: DrillMode, tag: string | undefined): QueueItem[] {
       return mixQueue(r, 10, '商業')
     case 'kogyo':
       return mixQueue(r, 10, '工業')
+    case 'kessan':
+      return kessanQueue(r)
     default:
       return topicQueue(tag ?? '', r)
   }
@@ -128,6 +133,24 @@ export function JournalDrill({ mode, tag }: { mode: DrillMode; tag?: string }) {
       />
     )
   }
+  const kessan = KESSAN_BY_ID.get(item.qid)
+  if (kessan) {
+    return (
+      <KessanQuestion
+        key={`${index}-${item.qid}`}
+        title={title}
+        index={index}
+        total={queue.length}
+        tpl={kessan}
+        seed={item.seed}
+        reviewMode={mode === 'review'}
+        onDone={onDone}
+      />
+    )
+  }
+  if (item.qid === CONS_ID) {
+    return <ConsolidationDrill key={`${index}-${item.qid}`} embedded={{ title, index, total: queue.length, seed: item.seed, onDone }} />
+  }
   const tpl = TEMPLATE_BY_ID.get(item.qid)!
   return (
     <Question
@@ -179,32 +202,13 @@ interface QProps {
 
 function Question({ mode, title, index, total, tpl, seed, onDone }: QProps) {
   const q: Generated = useMemo(() => tpl.generate(createRng(seed)), [tpl, seed])
-  const frequent = useMemo(() => {
-    const r = createRng(seed + 1)
-    const base = new Set([...q.lines.map((l) => l.account), ...(q.confusables ?? [])])
-    for (const a of r.shuffle(COMMON)) {
-      if (base.size >= 12) break
-      base.add(a)
-    }
-    return r.shuffle([...base])
-  }, [q, seed])
-
-  const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow()])
-  const [hints, setHints] = useState(0)
-  const [picker, setPicker] = useState<{ row: number; side: 'debit' | 'credit' } | null>(null)
+  const frequent = useMemo(() => frequentAccounts(q.lines, q.confusables, seed), [q, seed])
+  const [rows, setRows] = useState<Row[]>(emptyRows)
   const [confirm, setConfirm] = useState<null | 'unbalanced' | 'empty'>(null)
-  const [result, setResult] = useState<{ g: GradeResult; message: string; userLines: UserLine[] } | null>(null)
+  const [result, setResult] = useState<{ g: GradeResult; message: string } | null>(null)
 
-  const userLines: UserLine[] = rows.flatMap((r) =>
-    (['debit', 'credit'] as const).flatMap((side) => {
-      const amt = parseAmount(r[side].amount)
-      return r[side].account && amt ? [{ side, account: r[side].account, amount: amt }] : []
-    }),
-  )
+  const userLines = rowsToLines(rows)
   const sum = totals(userLines)
-
-  const setCell = (i: number, side: 'debit' | 'credit', patch: Partial<Cell>) =>
-    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, [side]: { ...r[side], ...patch } } : r)))
 
   const submit = (force = false) => {
     if (!force) {
@@ -213,29 +217,8 @@ function Question({ mode, title, index, total, tpl, seed, onDone }: QProps) {
     }
     setConfirm(null)
     const g = grade(q.lines, userLines)
-    const today = dateKey()
-    let message = ''
-    updateData((d) => {
-      const upd = applyResult(d.review, tpl.id, g.allCorrect, today)
-      message = upd.message
-      return {
-        ...d,
-        review: upd.map,
-        attempts: [
-          ...d.attempts,
-          {
-            qid: tpl.id,
-            topic: tpl.topic,
-            at: new Date().toISOString(),
-            day: today,
-            correct: g.allCorrect,
-            seed,
-            ...(g.allCorrect ? {} : { userLines }),
-          },
-        ],
-      }
-    })
-    setResult({ g, message, userLines })
+    const message = recordAttempt({ qid: tpl.id, topic: tpl.topic, seed, correct: g.allCorrect, extra: g.allCorrect ? {} : { userLines } })
+    setResult({ g, message })
     window.scrollTo(0, 0)
   }
 
@@ -252,13 +235,22 @@ function Question({ mode, title, index, total, tpl, seed, onDone }: QProps) {
   )
 
   if (result) {
+    const { g, message } = result
     return (
       <div className="stack">
         <DrillHeader title={title} index={index} total={total} />
-        <Result q={q} tpl={tpl} g={result.g} message={result.message} mode={mode} />
+        <div className="card">
+          <Verdict ok={g.allCorrect} correct={g.correctCount} total={mergeLines(q.lines).length} unit="行" />
+          <div className="section-title" style={{ marginTop: 12 }}>
+            正解の仕訳
+          </div>
+          <JournalAnswer answer={q.lines} g={g} />
+        </div>
+        <ExplainCard why={q.why} calc={q.calc} topic={tpl.topic} whyTitle="なぜその科目か" />
+        {(message || (!g.allCorrect && mode !== 'review')) && <div className={`notice${g.allCorrect ? '' : ' warn'}`}>{message}</div>}
         {problem}
         <div className="primary-bar">
-          <button className="btn btn-ai" onClick={() => onDone(result.g.allCorrect)}>
+          <button className="btn btn-ai" onClick={() => onDone(g.allCorrect)}>
             {index + 1 >= total ? '結果を見る' : '次の問題'}
           </button>
         </div>
@@ -272,62 +264,8 @@ function Question({ mode, title, index, total, tpl, seed, onDone }: QProps) {
       <div className="drill-layout">
         {problem}
         <div className="stack">
-          <div className="card">
-            <div className="jtable" style={{ marginBottom: 8 }}>
-              <div className="jhead">借方</div>
-              <div className="jhead">貸方</div>
-            </div>
-            <div className="stack">
-              {rows.map((r, i) => (
-                <div className="jtable" key={i}>
-                  {(['debit', 'credit'] as const).map((side) => (
-                    <div className="jcell" key={side}>
-                      <button
-                        className={`acct-btn${r[side].account ? '' : ' empty'}`}
-                        onClick={() => setPicker({ row: i, side })}
-                        aria-label={`${side === 'debit' ? '借方' : '貸方'}${i + 1}行目の勘定科目`}
-                      >
-                        {r[side].account || '科目を選ぶ'}
-                      </button>
-                      <input
-                        className="amount-input"
-                        inputMode="numeric"
-                        placeholder="金額"
-                        aria-label={`${side === 'debit' ? '借方' : '貸方'}${i + 1}行目の金額`}
-                        value={r[side].amount}
-                        onChange={(e) => setCell(i, side, { amount: formatAmountInput(e.target.value) })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn" onClick={() => setRows((rs) => [...rs, emptyRow()])}>
-                <PlusIcon />
-                行を追加
-              </button>
-              <span className="spacer" />
-            </div>
-            <div className="totals num" style={{ marginTop: 8 }}>
-              <div>借方合計 {yen(sum.debit)}</div>
-              <div>貸方合計 {yen(sum.credit)}</div>
-            </div>
-          </div>
-          <div className="card">
-            {q.hints.slice(0, hints).map((h, k) => (
-              <div className="hint" key={k} style={{ marginBottom: 8 }}>
-                <b>ヒント {k + 1}</b>　{h}
-              </div>
-            ))}
-            {hints < q.hints.length ? (
-              <button className="btn" onClick={() => setHints((h) => h + 1)}>
-                ヒントを見る（{hints + 1}/{q.hints.length}）
-              </button>
-            ) : (
-              <span className="sub small">ヒントはここまで。答えを入力してから解説を確認しよう。</span>
-            )}
-          </div>
+          <JournalInput rows={rows} setRows={setRows} frequent={frequent} />
+          <HintCard hints={q.hints} />
         </div>
       </div>
 
@@ -337,157 +275,51 @@ function Question({ mode, title, index, total, tpl, seed, onDone }: QProps) {
         </button>
       </div>
 
-      {picker && (
-        <AccountPicker
-          frequent={frequent}
-          current={rows[picker.row][picker.side].account}
-          onClose={() => setPicker(null)}
-          onSelect={(a) => {
-            setCell(picker.row, picker.side, { account: a })
-            setPicker(null)
-          }}
+      {confirm === 'empty' && (
+        <ConfirmModal
+          title="まだ何も入力されていません"
+          body="分からなくても、まず自分で考えた仕訳を書いてから答え合わせをすると記憶に残りやすくなります。"
+          okLabel="このまま答えを見る"
+          onOk={() => submit(true)}
+          onCancel={() => setConfirm(null)}
         />
       )}
-
-      {confirm && (
-        <div className="sheet-backdrop" style={{ alignItems: 'center' }} onClick={() => setConfirm(null)}>
-          <div className="modal" role="alertdialog" onClick={(e) => e.stopPropagation()}>
-            {confirm === 'empty' ? (
-              <>
-                <h2 style={{ marginTop: 0, fontSize: 16 }}>まだ何も入力されていません</h2>
-                <p className="sub">分からなくても、まず自分で考えた仕訳を書いてから答え合わせをすると記憶に残りやすくなります。</p>
-                <div className="row">
-                  <button className="btn" onClick={() => submit(true)}>
-                    このまま答えを見る
-                  </button>
-                  <span className="spacer" />
-                  <button className="btn btn-ai" onClick={() => setConfirm(null)}>
-                    入力に戻る
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2 style={{ marginTop: 0, fontSize: 16 }}>貸借が一致していません</h2>
-                <p className="num">
-                  借方 {yen(sum.debit)} ／ 貸方 {yen(sum.credit)}（差額 {yen(Math.abs(sum.debit - sum.credit))}）
-                </p>
-                <div className="row">
-                  <button className="btn" onClick={() => submit(true)}>
-                    このまま採点
-                  </button>
-                  <span className="spacer" />
-                  <button className="btn btn-ai" onClick={() => setConfirm(null)}>
-                    見直す
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+      {confirm === 'unbalanced' && (
+        <ConfirmModal
+          title="貸借が一致していません"
+          body={
+            <span className="num">
+              借方 {yen(sum.debit)} ／ 貸方 {yen(sum.credit)}（差額 {yen(Math.abs(sum.debit - sum.credit))}）
+            </span>
+          }
+          okLabel="このまま採点"
+          onOk={() => submit(true)}
+          onCancel={() => setConfirm(null)}
+        />
       )}
     </div>
   )
 }
 
-function Result({ q, tpl, g, message, mode }: { q: Generated; tpl: JournalTemplate; g: GradeResult; message: string; mode: DrillMode }) {
-  const data = useAppData()
-  const ans = mergeLines(q.lines)
-  const debits = g.lines.filter((l) => l.line.side === 'debit')
-  const credits = g.lines.filter((l) => l.line.side === 'credit')
-  const n = Math.max(debits.length, credits.length)
-  const ob = data.settings.obsidian
-  return (
-    <>
-      <div className="card">
-        {g.allCorrect ? (
-          <div className="verdict ok">
-            <span className="mark ok">✓</span>正解
-          </div>
-        ) : (
-          <div className="verdict ng">
-            <span className="mark ng">×</span>
-            {g.correctCount > 0 ? '惜しい' : '不正解'}
-            <span className="num" style={{ fontSize: 15, fontWeight: 500 }}>
-              {ans.length}行中{g.correctCount}行が正解
-            </span>
-          </div>
-        )}
-        <div className="section-title" style={{ marginTop: 12 }}>
-          正解の仕訳
-        </div>
-        <div className="jtable" style={{ marginBottom: 6 }}>
-          <div className="jhead">借方</div>
-          <div className="jhead">貸方</div>
-        </div>
-        <div className="stack" style={{ marginTop: 0 }}>
-          {Array.from({ length: n }, (_, i) => (
-            <div className="jtable" key={i}>
-              {[debits[i], credits[i]].map((l, k) =>
-                l ? (
-                  <div className={`ans-cell${l.correct ? '' : ' ng'}`} key={k}>
-                    <div className="acct">
-                      <span className={l.correct ? 'sym-ok' : 'sym-ng'}>{l.correct ? '✓' : '×'}</span>
-                      {l.line.account}
-                    </div>
-                    <div className="amt">{yen(l.line.amount)}</div>
-                    {!l.correct && (
-                      <div className="yours">
-                        あなたの答え：{l.yours ? <span className="num">{yen(l.yours.amount)}</span> : '（この行なし）'}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div key={k} />
-                ),
-              )}
-            </div>
-          ))}
-        </div>
-        {g.extras.length > 0 && (
-          <div className="notice warn" style={{ marginTop: 10 }}>
-            <b>× 正解にない行（あなたの答え）</b>
-            {g.extras.map((e, i) => (
-              <div key={i} className="num">
-                {e.side === 'debit' ? '借方' : '貸方'}　{e.account}　{yen(e.amount)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h2>解説</h2>
-        <div className="section-title" style={{ fontSize: 14 }}>
-          なぜその科目か
-        </div>
-        <p style={{ marginTop: 0, color: 'var(--body)' }}>{q.why}</p>
-        <div className="section-title" style={{ fontSize: 14 }}>
-          金額の出し方
-        </div>
-        <ol className="calc num">
-          {q.calc.map((c, i) => (
-            <li key={i}>{c}</li>
-          ))}
-        </ol>
-        <div style={{ marginTop: 12 }}>
-          {ob.vault ? (
-            <a className="btn" href={obsidianUrl(ob, tpl.topic)}>
-              <LinkIcon />
-              Obsidianでノートを開く：{tpl.topic}
-            </a>
-          ) : (
-            <a className="btn" href={href('/settings')}>
-              <LinkIcon />
-              Obsidianでノートを開く：{tpl.topic}（設定で保管庫名を入力）
-            </a>
-          )}
-        </div>
-      </div>
-
-      {(message || (!g.allCorrect && mode !== 'review')) && (
-        <div className={`notice${g.allCorrect ? '' : ' warn'}`}>{message}</div>
-      )}
-    </>
-  )
+/** 解答を記録し、復習リストを更新する。復習メッセージを返す */
+export function recordAttempt(o: { qid: string; topic: string; seed: number; correct: boolean; review?: boolean; extra?: Partial<Attempt> }): string {
+  const today = dateKey()
+  let message = ''
+  updateData((d) => {
+    let review = d.review
+    if (o.review !== false) {
+      const upd = applyResult(d.review, o.qid, o.correct, today)
+      message = upd.message
+      review = upd.map
+    }
+    return {
+      ...d,
+      review,
+      attempts: [
+        ...d.attempts,
+        { qid: o.qid, topic: o.topic, at: new Date().toISOString(), day: today, correct: o.correct, seed: o.seed, ...(o.extra ?? {}) },
+      ],
+    }
+  })
+  return message
 }

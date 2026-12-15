@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { ChartIcon, DrillIcon, GearIcon, HomeIcon } from './components/Icons'
+import { ConsolidationDrill } from './pages/ConsolidationDrill'
 import { DrillMenu } from './pages/DrillMenu'
 import { Home } from './pages/Home'
 import { JournalDrill, type DrillMode } from './pages/JournalDrill'
@@ -9,7 +10,7 @@ import { href, useRoute } from './lib/router'
 import { ALL_TOPICS } from './lib/stats'
 import { useAppData } from './lib/storage'
 
-const MODES: DrillMode[] = ['review', 'quick', 'mix', 'kogyo']
+const MODES: DrillMode[] = ['review', 'quick', 'mix', 'kogyo', 'kessan']
 
 export function App() {
   const { path, params } = useRoute()
@@ -21,15 +22,18 @@ export function App() {
 
   const tag = params.get('tag') ?? undefined
   const mode = params.get('mode') as DrillMode | null
-  const hasTopic = !!tag && ALL_TOPICS.some((t) => t.topic === tag)
+  const hasTopic = !!tag && ALL_TOPICS.some((t) => t.topic === tag && t.kind !== 'cons')
 
   let page: React.ReactNode
   let tab = 'home'
-  if (path === '/drill' || path === '/drill/journal') {
+  if (path === '/drill/cons' || (path === '/drill' && tag === '連結')) {
+    tab = 'drill'
+    page = <ConsolidationDrill key={location.hash} />
+  } else if (path === '/drill' || path === '/drill/journal') {
     tab = 'drill'
     if (hasTopic) page = <JournalDrill key={`topic-${tag}-${location.hash}`} mode="topic" tag={tag} />
     else if (path === '/drill/journal' && mode && MODES.includes(mode)) page = <JournalDrill key={`mode-${mode}`} mode={mode} />
-    else page = <DrillMenu missingTag={tag} />
+    else page = <DrillMenu missingTag={tag} section={params.get('section') ?? undefined} />
   } else if (path === '/records') {
     tab = 'records'
     page = <Records />
