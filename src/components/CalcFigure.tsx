@@ -1,6 +1,6 @@
 // 答え合わせ後に出す図（ボックス図・シュラッター図・利益図表）。
 // ボックス図とシュラッター図は大小関係を示す模式図で、縮尺は正確ではない。
-import type { Figure } from '../data/calc/types'
+import type { Figure, WipCell } from '../data/calc/types'
 
 const n = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 })
 const cls = (v: number) => (v >= 0 ? 'fig-fav' : 'fig-unfav')
@@ -173,17 +173,156 @@ function CvpFigure({ f }: { f: Extract<Figure, { kind: 'cvp' }> }) {
   )
 }
 
+function WipFigure({ f }: { f: Extract<Figure, { kind: 'wip' }> }) {
+  return (
+    <>
+      {f.boxes.map((b) => {
+        const H = 34
+        const top = 24
+        const rows = Math.max(b.left.length, b.right.length)
+        const height = top + rows * H + 8
+        const cell = (c: WipCell, x: number, y: number, h: number, key: string) => (
+          <g key={key}>
+            <rect x={x} y={y} width={160} height={h} className={c.solve ? 'fig-fav' : 'fig-std'} />
+            <text x={x + 6} y={y + h / 2} fontSize={11} dominantBaseline="middle" className="fig-text">
+              {c.label} {c.qty}
+            </text>
+            {c.amount && (
+              <text x={x + 154} y={y + h / 2} fontSize={11} textAnchor="end" dominantBaseline="middle" className={c.solve ? 'fig-solve' : 'fig-sub'}>
+                {c.amount}
+              </text>
+            )}
+          </g>
+        )
+        const lh = (rows * H) / b.left.length
+        const rh = (rows * H) / b.right.length
+        return (
+          <svg key={b.title} viewBox={`0 0 340 ${height}`} className="figure" role="img" aria-label={`仕掛品（${b.title}）のボックス図`}>
+            <text x={10} y={16} fontSize={12} fontWeight={700} className="fig-text">
+              仕掛品（{b.title}）
+            </text>
+            {b.left.map((c, i) => cell(c, 10, top + i * lh, lh, `l${i}`))}
+            {b.right.map((c, i) => cell(c, 170, top + i * rh, rh, `r${i}`))}
+          </svg>
+        )
+      })}
+    </>
+  )
+}
+
+function TableFigure({ f }: { f: Extract<Figure, { kind: 'table' }> }) {
+  return (
+    <div className="fig-scroll">
+      <table className="fig-table num">
+        <thead>
+          <tr>
+            {f.head.map((h, i) => (
+              <th key={i}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {f.rows.map((row, i) => (
+            <tr key={i} className={f.strong?.includes(i) ? 'strong' : undefined}>
+              {row.map((v, k) => (
+                <td key={k}>{v}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function ApplyFigure({ f }: { f: Extract<Figure, { kind: 'applyChart' }> }) {
+  // 左：実際の縮尺のグラフ、右：実際操業度での3つの金額を拡大した模式図
+  const L = 40
+  const R = 215
+  const T = 20
+  const B = 200
+  const xmax = Math.max(f.normalHours, f.actHours) * 1.2
+  const budgetAt = (h: number) => (f.budgetKind === 'fixed' ? f.monthlyFixed : f.monthlyFixed + f.varRate * h)
+  const ymax = Math.max(f.rate * xmax, budgetAt(xmax), f.actual) * 1.05
+  const X = (h: number) => L + ((R - L) * h) / xmax
+  const Y = (v: number) => B - ((B - T) * v) / ymax
+  const ladder = [
+    { key: 'actual', label: '実際発生額', v: f.actual },
+    { key: 'allowed', label: f.budgetKind === 'fixed' ? '月間予算' : '予算許容額', v: f.allowed },
+    { key: 'applied', label: '予定配賦額', v: f.applied },
+  ].sort((a, b) => b.v - a.v)
+  const pos: Record<string, number> = {}
+  ladder.forEach((it, i) => (pos[it.key] = 50 + i * 60))
+  const LX = 262
+  // 2つの差異は重なることがあるので、別々の列に描く
+  const seg = (a: string, b: string, v: number, label: string, x: number) => {
+    const y1 = Math.min(pos[a], pos[b])
+    const y2 = Math.max(pos[a], pos[b])
+    return (
+      <g>
+        <line x1={x} y1={y1} x2={x} y2={y2} strokeWidth={5} className={v >= 0 ? 'fig-line ai' : 'fig-line or'} />
+        <text x={LX - 15} y={(y1 + y2) / 2} fontSize={9} textAnchor="end" dominantBaseline="middle" className="fig-text">
+          {label}
+        </text>
+      </g>
+    )
+  }
+  return (
+    <svg viewBox="0 0 360 240" className="figure" role="img" aria-label="予定配賦の差異の図">
+      <line x1={X(0)} y1={Y(0)} x2={X(xmax)} y2={Y(f.rate * xmax)} className="fig-line ai" />
+      <line x1={X(0)} y1={Y(budgetAt(0))} x2={X(xmax)} y2={Y(budgetAt(xmax))} className="fig-line or" />
+      <text x={X(xmax * 0.42) - 4} y={Y(f.rate * xmax * 0.42) - 4} fontSize={9} textAnchor="end" className="fig-text">
+        予定配賦額
+      </text>
+      <text x={X(xmax * 0.08)} y={Y(budgetAt(xmax * 0.08)) - 6} fontSize={9} className="fig-text">
+        {f.budgetKind === 'fixed' ? '予算（固定）' : '予算（公式法）'}
+      </text>
+      <line x1={X(f.normalHours)} y1={B} x2={X(f.normalHours)} y2={T} className="fig-axis dashed" />
+      <line x1={X(f.actHours)} y1={B} x2={X(f.actHours)} y2={Y(Math.max(f.actual, f.applied, f.allowed))} className="fig-axis dashed" />
+      <circle cx={X(f.actHours)} cy={Y(f.actual)} r={3.5} className="fig-dot" />
+      <line x1={L} y1={B} x2={R + 5} y2={B} className="fig-axis" />
+      <line x1={L} y1={B} x2={L} y2={T} className="fig-axis" />
+      <Lines x={X(f.actHours)} y={B + 18} size={9} lines={['実際', `${n(f.actHours)}h`]} className="fig-sub" />
+      <text x={X(f.normalHours)} y={T - 6} fontSize={9} textAnchor="middle" className="fig-sub">
+        基準 {n(f.normalHours)}h
+      </text>
+      {/* 拡大図 */}
+      <rect x={214} y={22} width={144} height={176} rx={8} className="fig-std" />
+      <text x={290} y={36} fontSize={9} textAnchor="middle" className="fig-sub">
+        実際操業度での拡大図
+      </text>
+      <line x1={LX} y1={pos[ladder[0].key]} x2={LX} y2={pos[ladder[2].key]} className="fig-axis" />
+      {seg('actual', 'allowed', f.budget, '予算', LX - 9)}
+      {seg('allowed', 'applied', f.operation, '操業度', LX)}
+      {ladder.map((it) => (
+        <g key={it.key}>
+          <line x1={LX - 4} y1={pos[it.key]} x2={LX + 4} y2={pos[it.key]} className="fig-axis" />
+          <Lines x={LX + 8} y={pos[it.key]} anchor="start" size={9} lines={[it.label, n(it.v)]} />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+const CAPTION: Record<Figure['kind'], string> = {
+  box: '大小関係を表す模式図（縮尺は正確ではありません）。藍は有利差異、橙は不利差異。',
+  shutter: '大小関係を表す模式図（縮尺は正確ではありません）。藍は有利差異、橙は不利差異。',
+  cvp: '藍の三角が利益、橙の三角が損失の範囲。',
+  wip: '藍の欄が計算で求める月末仕掛品。完成品原価は「左の合計 − 月末仕掛品（− 評価額）」で出す。',
+  table: '',
+  applyChart: '左は実際の縮尺、右は実際操業度での3つの金額の拡大図（間隔は模式的）。藍は有利差異、橙は不利差異。',
+}
+
 export function CalcFigure({ figure }: { figure: Figure }) {
   return (
     <div>
       {figure.kind === 'box' && <BoxFigure f={figure} />}
       {figure.kind === 'shutter' && <ShutterFigure f={figure} />}
       {figure.kind === 'cvp' && <CvpFigure f={figure} />}
-      <div className="sub small">
-        {figure.kind === 'cvp'
-          ? '藍の三角が利益、橙の三角が損失の範囲。'
-          : '大小関係を表す模式図（縮尺は正確ではありません）。藍は有利差異、橙は不利差異。'}
-      </div>
+      {figure.kind === 'wip' && <WipFigure f={figure} />}
+      {figure.kind === 'table' && <TableFigure f={figure} />}
+      {figure.kind === 'applyChart' && <ApplyFigure f={figure} />}
+      <div className="sub small">{CAPTION[figure.kind]}</div>
     </div>
   )
 }

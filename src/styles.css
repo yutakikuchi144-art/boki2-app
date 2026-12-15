@@ -906,3 +906,45 @@ a {
 .fig-dot {
   fill: var(--text);
 }
+
+.seg.wide {
+  margin-right: 0;
+}
+
+.fig-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.fig-table th,
+.fig-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fig-table th:first-child,
+.fig-table td:first-child {
+  text-align: left;
+  white-space: normal;
+  color: var(--sub);
+  min-width: 7.5em;
+}
+
+.fig-table tr.strong td {
+  font-weight: 700;
+  color: var(--text);
+  border-top: 2px solid var(--input);
+}
+
+.fig-scroll {
+  overflow-x: auto;
+}
+
+.fig-solve {
+  fill: var(--ai);
+  font-weight: 700;
+}

@@ -131,3 +131,232 @@ export function salesForProfit(fixed: number, cmRatioPct: number, profit: number
 export function salesForMargin(fixed: number, cmRatioPct: number, marginPct: number): number {
   return (fixed * 100) / (cmRatioPct - marginPct)
 }
+
+// ---------- 総合原価計算 ----------
+
+export interface ProcessInput {
+  method: 'avg' | 'fifo'
+  /** 正常仕損費（減損費）の負担：完成品のみ／完成品と月末仕掛品の両者 */
+  burden: 'completed' | 'both'
+  begin: number
+  beginRate: number
+  beginMat: number
+  beginConv: number
+  inputMat: number
+  inputConv: number
+  completed: number
+  /** 正常仕損（減損）の数量と発生点（0＝始点、1＝終点） */
+  loss: number
+  lossRate: number
+  end: number
+  endRate: number
+  /** 仕損品の評価額（減損なら0） */
+  scrap: number
+}
+
+export interface ProcessResult {
+  /** 月末仕掛品の加工費換算量 */
+  endEq: number
+  endMat: number
+  endConv: number
+  endCost: number
+  completedCost: number
+  /** 按分に使う分母（材料費・加工費） */
+  matDen: number
+  convDen: number
+  matPool: number
+  convPool: number
+}
+
+/**
+ * 単純総合原価計算（材料は始点投入）。正常仕損・減損は度外視法。
+ * - 完成品のみ負担：仕損の数量を分母に含めて月末仕掛品原価を計算し、残りを完成品原価とする
+ *   （仕損品評価額は完成品原価から差し引く）
+ * - 両者負担：仕損の数量を分母から除いて按分する（仕損品評価額は当月の材料費から差し引いてから按分）
+ * 要確認：仕損品評価額の差し引き方（両者負担のとき材料費から控除）はテキストの設例で確認すること。
+ */
+export function processCosting(o: ProcessInput): ProcessResult {
+  const endEq = roundTo(o.end * o.endRate, 6)
+  const lossM = o.burden === 'completed' ? o.loss : 0
+  const lossC = o.burden === 'completed' ? roundTo(o.loss * o.lossRate, 6) : 0
+  const scrapInPool = o.burden === 'both' ? o.scrap : 0
+  let matPool: number, convPool: number, matDen: number, convDen: number
+  if (o.method === 'avg') {
+    matPool = o.beginMat + o.inputMat - scrapInPool
+    convPool = o.beginConv + o.inputConv
+    matDen = o.completed + lossM + o.end
+    convDen = roundTo(o.completed + lossC + endEq, 6)
+  } else {
+    matPool = o.inputMat - scrapInPool
+    convPool = o.inputConv
+    matDen = o.completed - o.begin + lossM + o.end
+    convDen = roundTo(o.completed - o.begin * o.beginRate + lossC + endEq, 6)
+  }
+  const endMat = roundTo((matPool * o.end) / matDen, 6)
+  const endConv = roundTo((convPool * endEq) / convDen, 6)
+  const endCost = roundTo(endMat + endConv, 6)
+  const completedCost = roundTo(o.beginMat + o.beginConv + o.inputMat + o.inputConv - o.scrap - endCost, 6)
+  return { endEq, endMat, endConv, endCost, completedCost, matDen, convDen, matPool, convPool }
+}
+
+// ---------- 部門別配賦 ----------
+
+/**
+ * 補助部門費の配賦。製造部門2つ（P1・P2）、補助部門2つ（S1・S2）。
+ * s1Ratio：S1 の用役を [P1, P2, S2] がどれだけ使ったか
+ * s2Ratio：S2 の用役を [P1, P2, S1] がどれだけ使ったか
+ */
+export interface DeptInput {
+  p1: number
+  p2: number
+  s1: number
+  s2: number
+  s1Ratio: [number, number, number]
+  s2Ratio: [number, number, number]
+}
+
+export interface DeptResult {
+  /** S1 → P1, P2 */
+  s1ToP: [number, number]
+  /** S2 → P1, P2 */
+  s2ToP: [number, number]
+  p1Total: number
+  p2Total: number
+  /** 相互配賦法のみ：第1次配賦で S1 → S2、S2 → S1 */
+  s1ToS2?: number
+  s2ToS1?: number
+  /** 相互配賦法のみ：第2次配賦で P1, P2 へ配賦する額 */
+  second?: [number, number]
+}
+
+const share = (amount: number, part: number, whole: number) => roundTo((amount * part) / whole, 6)
+
+/** 直接配賦法：補助部門どうしのやりとりは無視し、製造部門の使用割合だけで配賦する */
+export function directAllocation(o: DeptInput): DeptResult {
+  const [a1, a2] = o.s1Ratio
+  const [b1, b2] = o.s2Ratio
+  const s1ToP: [number, number] = [share(o.s1, a1, a1 + a2), share(o.s1, a2, a1 + a2)]
+  const s2ToP: [number, number] = [share(o.s2, b1, b1 + b2), share(o.s2, b2, b1 + b2)]
+  return { s1ToP, s2ToP, p1Total: o.p1 + s1ToP[0] + s2ToP[0], p2Total: o.p2 + s1ToP[1] + s2ToP[1] }
+}
+
+/**
+ * 相互配賦法（簡便法）：
+ * 第1次配賦は補助部門どうしも含めて使用割合で配賦し、
+ * 第2次配賦では第1次で他の補助部門から受け取った額だけを直接配賦法で製造部門へ配賦する。
+ */
+export function reciprocalSimple(o: DeptInput): DeptResult {
+  const [a1, a2, a3] = o.s1Ratio
+  const [b1, b2, b3] = o.s2Ratio
+  const sa = a1 + a2 + a3
+  const sb = b1 + b2 + b3
+  const s1ToS2 = share(o.s1, a3, sa)
+  const s2ToS1 = share(o.s2, b3, sb)
+  // 第2次：S1 に来た s2ToS1 は S1 の割合で、S2 に来た s1ToS2 は S2 の割合で配賦
+  const second: [number, number] = [
+    roundTo(share(s2ToS1, a1, a1 + a2) + share(s1ToS2, b1, b1 + b2), 6),
+    roundTo(share(s2ToS1, a2, a1 + a2) + share(s1ToS2, b2, b1 + b2), 6),
+  ]
+  const s1ToP: [number, number] = [share(o.s1, a1, sa), share(o.s1, a2, sa)]
+  const s2ToP: [number, number] = [share(o.s2, b1, sb), share(o.s2, b2, sb)]
+  return {
+    s1ToP,
+    s2ToP,
+    s1ToS2,
+    s2ToS1,
+    second,
+    p1Total: roundTo(o.p1 + s1ToP[0] + s2ToP[0] + second[0], 6),
+    p2Total: roundTo(o.p2 + s1ToP[1] + s2ToP[1] + second[1], 6),
+  }
+}
+
+// ---------- 製造間接費の配賦差異（予定配賦） ----------
+
+export interface ApplyVarianceResult {
+  /** 予定配賦率 ＝ 年間予算 ÷ 年間基準操業度 */
+  rate: number
+  /** 予定配賦額 ＝ 予定配賦率 × 実際操業度 */
+  applied: number
+  /** 実際操業度における予算額（固定予算なら月間予算そのもの） */
+  allowed: number
+  /** 製造間接費配賦差異 ＝ 予定配賦額 − 実際発生額 */
+  total: number
+  budget: number
+  operation: number
+}
+
+/**
+ * 予算差異 ＝ 予算額 − 実際発生額、操業度差異 ＝ 予定配賦額 − 予算額。
+ * 固定予算：予算額は操業度にかかわらず月間予算額。
+ * 公式法変動予算：予算額 ＝ 変動費率 × 実際操業度 ＋ 月間固定費予算。
+ */
+export function applyVariance(o:
+  | { kind: 'fixed'; annualBudget: number; annualHours: number; actHours: number; actual: number }
+  | { kind: 'formula'; varRate: number; annualFixed: number; annualHours: number; actHours: number; actual: number },
+): ApplyVarianceResult {
+  let rate: number
+  let allowed: number
+  if (o.kind === 'fixed') {
+    rate = o.annualBudget / o.annualHours
+    allowed = o.annualBudget / 12
+  } else {
+    rate = o.varRate + o.annualFixed / o.annualHours
+    allowed = o.varRate * o.actHours + o.annualFixed / 12
+  }
+  rate = roundTo(rate, 6)
+  allowed = roundTo(allowed, 6)
+  const applied = roundTo(rate * o.actHours, 6)
+  return {
+    rate,
+    applied,
+    allowed,
+    total: roundTo(applied - o.actual, 6),
+    budget: roundTo(allowed - o.actual, 6),
+    operation: roundTo(applied - allowed, 6),
+  }
+}
+
+// ---------- 直接原価計算と全部原価計算 ----------
+
+export interface CostingCompareInput {
+  price: number
+  varMfg: number
+  varSell: number
+  /** 当期の固定製造間接費 */
+  fixedMfg: number
+  fixedSell: number
+  beginQty: number
+  /** 期首製品1個あたりの固定製造間接費（前期の単価） */
+  beginFixedUnit: number
+  produced: number
+  sold: number
+}
+
+export interface CostingCompareResult {
+  endQty: number
+  cm: number
+  directOp: number
+  fixedUnit: number
+  endFixed: number
+  beginFixed: number
+  fullOp: number
+  /** 全部原価計算の営業利益 − 直接原価計算の営業利益 */
+  diff: number
+}
+
+/**
+ * 製品の払出しは先入先出法。仕掛品はないものとする。
+ * 全部原価計算では固定製造間接費が製品原価に入るので、期末製品に含まれる分は翌期へ繰り越され、
+ * 期首製品に含まれる分は当期の費用になる。よって
+ *   全部原価計算の営業利益 ＝ 直接原価計算の営業利益 ＋ 期末在庫の固定製造間接費 − 期首在庫の固定製造間接費
+ */
+export function compareCosting(o: CostingCompareInput): CostingCompareResult {
+  const endQty = o.beginQty + o.produced - o.sold
+  const cm = (o.price - o.varMfg - o.varSell) * o.sold
+  const directOp = cm - o.fixedMfg - o.fixedSell
+  const fixedUnit = roundTo(o.fixedMfg / o.produced, 6)
+  const endFixed = roundTo(endQty * fixedUnit, 6)
+  const beginFixed = o.beginQty * o.beginFixedUnit
+  const fullOp = roundTo(directOp + endFixed - beginFixed, 6)
+  return { endQty, cm, directOp, fixedUnit, endFixed, beginFixed, fullOp, diff: roundTo(fullOp - directOp, 6) }
+}

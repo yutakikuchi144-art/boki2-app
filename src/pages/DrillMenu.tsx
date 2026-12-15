@@ -1,5 +1,5 @@
 import { ChevronIcon } from '../components/Icons'
-import { CALC_PLANNED, CALC_TOPICS } from '../data/calc'
+import { CALC_TOPICS } from '../data/calc'
 import { JOURNAL_TOPICS } from '../data/journal'
 import { href } from '../lib/router'
 import { topicRates } from '../lib/stats'
@@ -30,9 +30,6 @@ export function DrillMenu({ missingTag }: { missingTag?: string }) {
             </a>
           )
         })}
-        <div className="sub small" style={{ marginTop: 8 }}>
-          これから追加：{CALC_PLANNED.join('、')}
-        </div>
       </div>
       <div className="card">
         <h2>仕訳ドリル（第1問・第4問）</h2>

@@ -22,6 +22,8 @@ interface Props {
   onDone: (correct: boolean) => void
 }
 
+const dirText = (f: CalcField, d: Dir) => (f.dirLabels ? f.dirLabels[d === 'fav' ? 0 : 1] : DIR_LABEL[d])
+
 const fmt = (v: number, f: CalcField) =>
   `${v.toLocaleString('ja-JP', { minimumFractionDigits: f.decimals ?? 0, maximumFractionDigits: f.decimals ?? 0 })}${f.unit === '%' ? '%' : f.unit === '倍' ? '倍' : f.unit}`
 
@@ -42,7 +44,7 @@ export function CalcQuestion({ title, index, total, tpl, seed: initialSeed, revi
     setHints(0)
   }
 
-  const filled = q.fields.filter((f) => inputs[f.id]?.value && (!f.dir || inputs[f.id]?.dir)).length
+  const filled = q.fields.filter((f) => (f.answer === undefined || inputs[f.id]?.value) && (!f.dir || inputs[f.id]?.dir)).length
 
   const submit = (force = false) => {
     if (!force && filled < q.fields.length) return setConfirm(true)
@@ -137,6 +139,7 @@ export function CalcQuestion({ title, index, total, tpl, seed: initialSeed, revi
                   <span className={`stage${f.final ? ' final' : ''}`}>{f.final ? '最終' : '途中'}</span>
                   {i + 1}. {f.label}
                 </label>
+                {f.answer !== undefined && (
                 <div className="calc-input-row">
                   <input
                     id={`f-${f.id}`}
@@ -148,8 +151,9 @@ export function CalcQuestion({ title, index, total, tpl, seed: initialSeed, revi
                   />
                   <span className="unit">{f.unit}</span>
                 </div>
+                )}
                 {f.dir && (
-                  <div className="seg" role="radiogroup" aria-label={`${f.label}の有利・不利`}>
+                  <div className={`seg${f.answer === undefined ? ' wide' : ''}`} role="radiogroup" aria-label={f.dirLabels ? f.label : `${f.label}の有利・不利`}>
                     {(['fav', 'unfav'] as Dir[]).map((d) => (
                       <button
                         key={d}
@@ -158,7 +162,7 @@ export function CalcQuestion({ title, index, total, tpl, seed: initialSeed, revi
                         className={inputs[f.id]?.dir === d ? 'on' : ''}
                         onClick={() => setInput(f.id, { dir: d })}
                       >
-                        {DIR_LABEL[d]}
+                        {dirText(f, d)}
                       </button>
                     ))}
                   </div>
@@ -239,18 +243,18 @@ function CalcResult({ tpl, q, g }: { tpl: CalcTemplate; q: ReturnType<CalcTempla
                 {r.field.label}
               </div>
               <div className="amt">
-                {fmt(r.field.answer, r.field)}
-                {r.field.dir && <span className="dir-word">{DIR_LABEL[r.field.dir]}</span>}
+                {r.field.answer !== undefined && fmt(r.field.answer, r.field)}
+                {r.field.dir && <span className="dir-word">{dirText(r.field, r.field.dir)}</span>}
               </div>
               {!r.correct && (
                 <div className="yours">
                   あなたの答え：
-                  {r.value === null ? (
+                  {r.field.answer === undefined ? null : r.value === null ? (
                     '（未回答）'
                   ) : (
                     <span className="num">{fmt(r.value, r.field)}</span>
                   )}
-                  {r.field.dir && <>　{r.dir ? DIR_LABEL[r.dir] : '（有利・不利が未選択）'}</>}
+                  {r.field.dir && <>　{r.dir ? dirText(r.field, r.dir) : '（未選択）'}</>}
                   {r.dirOnlyWrong && '　← 金額は合っています'}
                 </div>
               )}

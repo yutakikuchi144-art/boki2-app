@@ -48,9 +48,9 @@ export function gradeCalc(fields: CalcField[], inputs: Record<string, CalcInput 
   const results = fields.map((field): FieldResult => {
     const inp = inputs[field.id]
     const value = inp ? parseNumber(inp.value) : null
-    const numOk = value !== null && Math.abs(value - field.answer) < 1e-9
+    const numOk = field.answer === undefined || (value !== null && Math.abs(value - field.answer) < 1e-9)
     const dirOk = !field.dir || inp?.dir === field.dir
-    return { field, value, dir: inp?.dir, correct: numOk && dirOk, dirOnlyWrong: numOk && !dirOk }
+    return { field, value, dir: inp?.dir, correct: numOk && dirOk, dirOnlyWrong: field.answer !== undefined && numOk && !dirOk }
   })
   const correctCount = results.filter((r) => r.correct).length
   return { allCorrect: correctCount === fields.length, correctCount, total: fields.length, results }

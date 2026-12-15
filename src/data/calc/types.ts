@@ -7,12 +7,14 @@ export interface CalcField {
   id: string
   label: string
   unit: Unit
-  /** 正解（差異なら絶対値） */
-  answer: number
+  /** 正解（差異なら絶対値）。選択だけの項目では省略 */
+  answer?: number
   /** 小数第何位まで答えるか（省略時は整数） */
   decimals?: number
-  /** 差異のときだけ：有利／不利も答えさせる */
+  /** 差異のときだけ：有利／不利も答えさせる（二択の項目でも使う：fav＝1つ目、unfav＝2つ目） */
   dir?: Dir
+  /** 二択の文言（省略時は「有利（貸方）／不利（借方）」） */
+  dirLabels?: [string, string]
   /** 最終結果なら true（途中の数値は false） */
   final?: boolean
 }
@@ -45,6 +47,34 @@ export type Figure =
       operation: number
     }
   | {
+      /** 総合原価計算の仕掛品ボックス（材料費・加工費） */
+      kind: 'wip'
+      boxes: { title: string; left: WipCell[]; right: WipCell[] }[]
+    }
+  | {
+      /** 表（部門費配賦表、損益計算書の比較など） */
+      kind: 'table'
+      head: string[]
+      rows: string[][]
+      /** 太字にする行 */
+      strong?: number[]
+    }
+  | {
+      /** 予定配賦の差異（予算差異・操業度差異）の図 */
+      kind: 'applyChart'
+      budgetKind: 'fixed' | 'formula'
+      rate: number
+      varRate: number
+      monthlyFixed: number
+      normalHours: number
+      actHours: number
+      actual: number
+      applied: number
+      allowed: number
+      budget: number
+      operation: number
+    }
+  | {
       kind: 'cvp'
       sales: number
       fixed: number
@@ -52,6 +82,14 @@ export type Figure =
       bep: number
       target?: number
     }
+
+export interface WipCell {
+  label: string
+  qty: string
+  amount?: string
+  /** 計算で求める欄（強調） */
+  solve?: boolean
+}
 
 export interface CalcProblem {
   /** 問題文（指示） */
