@@ -1,8 +1,10 @@
 import { CalcIcon, ChartIcon, ChevronIcon, ClockIcon, JournalIcon, ListIcon, TimerIcon } from '../components/Icons'
-import { formatJapaneseDate } from '../lib/dates'
+import { DownloadIcon } from '../components/Icons'
+import { downloadBackup } from '../lib/clipboard'
+import { dateKey, formatJapaneseDate } from '../lib/dates'
 import { href } from '../lib/router'
 import { CATEGORIES, TARGET_RATE, categoryRates, reviewBreakdown, streak } from '../lib/stats'
-import { useAppData } from '../lib/storage'
+import { backupDue, useAppData } from '../lib/storage'
 
 export function Home() {
   const data = useAppData()
@@ -10,6 +12,7 @@ export function Home() {
   const rb = reviewBreakdown(data)
   const rates = categoryRates(data)
   const minutes = Math.max(1, Math.ceil(rb.total * 1.5))
+  const backupDays = backupDue(data, dateKey())
 
   return (
     <div className="stack">
@@ -29,6 +32,22 @@ export function Home() {
           </div>
         </div>
       </div>
+
+      {backupDays !== null && (
+        <div className="notice warn backup-notice" role="status">
+          <div>
+            <b>記録のバックアップをおすすめします</b>
+            <div className="small">
+              {data.settings.lastBackup ? `最後に書き出してから${backupDays}日たちました。` : `記録をまだ一度も書き出していません（学習開始から${backupDays}日）。`}
+              ブラウザのデータが消えると記録も消えるので、ファイルに書き出しておきましょう。
+            </div>
+          </div>
+          <button className="btn" onClick={downloadBackup}>
+            <DownloadIcon />
+            記録を書き出す
+          </button>
+        </div>
+      )}
 
       <div className="card review-card">
         <div className="row">

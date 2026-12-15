@@ -9,7 +9,8 @@ const BURDEN_LABELS: [string, string] = ['完成品のみ負担', '完成品と�
 function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
   const burden = r.bool() ? 'completed' : 'both'
   const shison = r.bool() // true：仕損、false：減損
-  const lossWord = shison ? '正常仕損' : '正常減損'
+  const w = shison ? '仕損' : '減損'
+  const lossWord = `正常${w}`
   const completed = r.int(8, 20) * 100
   const begin = r.int(1, 4) * 100
   const beginRate = r.pick([0.2, 0.4, 0.5, 0.6, 0.8])
@@ -68,12 +69,12 @@ function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
 
   const matDenText =
     method === 'avg'
-      ? `完成品 ${n(completed)}${lossM ? ` ＋ 仕損 ${n(loss)}` : ''} ＋ 月末 ${n(end)}`
-      : `完成品 ${n(completed)} − 月初 ${n(begin)}${lossM ? ` ＋ 仕損 ${n(loss)}` : ''} ＋ 月末 ${n(end)}`
+      ? `完成品 ${n(completed)}${lossM ? ` ＋ ${w} ${n(loss)}` : ''} ＋ 月末 ${n(end)}`
+      : `完成品 ${n(completed)} − 月初 ${n(begin)}${lossM ? ` ＋ ${w} ${n(loss)}` : ''} ＋ 月末 ${n(end)}`
   const convDenText =
     method === 'avg'
-      ? `完成品 ${n(completed)}${lossC ? ` ＋ 仕損 ${n(lossC)}` : ''} ＋ 月末 ${n(endEq)}`
-      : `完成品 ${n(completed)} − 月初 ${n(begin * beginRate)}${lossC ? ` ＋ 仕損 ${n(lossC)}` : ''} ＋ 月末 ${n(endEq)}`
+      ? `完成品 ${n(completed)}${lossC ? ` ＋ ${w} ${n(lossC)}` : ''} ＋ 月末 ${n(endEq)}`
+      : `完成品 ${n(completed)} − 月初 ${n(begin * beginRate)}${lossC ? ` ＋ ${w} ${n(lossC)}` : ''} ＋ 月末 ${n(endEq)}`
   const matPoolText =
     method === 'avg'
       ? `(${n(beginMat)} ＋ ${n(inputMat)}${scrapPool ? ` − 評価額 ${n(scrap)}` : ''})`
@@ -110,14 +111,14 @@ function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
     hints: [
       `${lossWord}の発生点（${pointWord(lossRate)}）と月末仕掛品の進捗度（${pct(endRate)}）を比べる。月末仕掛品が発生点を通過していれば両者負担、通過していなければ完成品のみ負担。`,
       method === 'avg'
-        ? '平均法：(月初仕掛品原価 ＋ 当月製造費用) を「完成品 ＋ 月末仕掛品（完成品のみ負担なら仕損も）」の数量で割った単価で月末仕掛品を評価する。'
-        : '先入先出法：当月製造費用だけを「当月投入分」の数量（完成品 − 月初 ＋ 月末、完成品のみ負担なら仕損も）で割った単価で月末仕掛品を評価する。',
+        ? `平均法：(月初仕掛品原価 ＋ 当月製造費用) を「完成品 ＋ 月末仕掛品（完成品のみ負担なら${w}も）」の数量で割った単価で月末仕掛品を評価する。`
+        : `先入先出法：当月製造費用だけを「当月投入分」の数量（完成品 − 月初 ＋ 月末、完成品のみ負担なら${w}も）で割った単価で月末仕掛品を評価する。`,
       '材料は始点投入なので数量そのもの、加工費は「数量 × 進捗度」の換算量で按分する。',
     ],
     why:
-      `正常な${shison ? '仕損' : '減損'}は製造に避けられないものなので、その費用は良品の原価に含める。度外視法では仕損・減損の費用を別に計算せず、按分の分母から仕損の数量を除くことで、自動的に良品に負担させる。` +
-      '月末仕掛品が発生点をまだ通過していなければ、その仕損は完成品だけのために生じたので完成品のみ負担（分母に仕損を入れて月末仕掛品を先に計算し、残りを完成品へ）。' +
-      '通過していれば両者のために生じたので、分母から仕損を除いて完成品と月末仕掛品の両方に負担させる。' +
+      `正常な${w}は製造に避けられないものなので、その費用は良品の原価に含める。度外視法では${w}の費用を別に計算せず、按分の分母から${w}の数量を除くことで、自動的に良品に負担させる。` +
+      `月末仕掛品が発生点をまだ通過していなければ、その${w}は完成品だけのために生じたので完成品のみ負担（分母に${w}を入れて月末仕掛品を先に計算し、残りを完成品へ）。` +
+      `通過していれば両者のために生じたので、分母から${w}を除いて完成品と月末仕掛品の両方に負担させる。` +
       (scrap ? '仕損品の評価額は売れる分なので原価から差し引く：完成品のみ負担なら完成品原価から、両者負担なら按分前の材料費から差し引く。' : ''),
     calc: [
       `負担の判断：発生点 ${pct(lossRate)} ${burden === 'completed' ? '＞' : '≦'} 月末の進捗度 ${pct(endRate)}（${lossRate === 1 ? '終点発生' : lossRate === 0 ? '始点発生' : ''}）→ ${BURDEN_LABELS[burden === 'completed' ? 0 : 1]}`,
@@ -130,11 +131,11 @@ function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
     ],
     formulas: [
       method === 'avg'
-        ? '平均法：月末仕掛品 ＝ (月初仕掛品原価 ＋ 当月製造費用) ÷ (完成品 ＋ 月末仕掛品［＋ 仕損］) × 月末仕掛品'
-        : '先入先出法：月末仕掛品 ＝ 当月製造費用 ÷ (完成品 − 月初仕掛品 ＋ 月末仕掛品［＋ 仕損］) × 月末仕掛品',
-      '［＋ 仕損］は完成品のみ負担のときだけ入れる（両者負担なら分母から除く）',
+        ? `平均法：月末仕掛品 ＝ (月初仕掛品原価 ＋ 当月製造費用) ÷ (完成品 ＋ 月末仕掛品［＋ ${w}］) × 月末仕掛品`
+        : `先入先出法：月末仕掛品 ＝ 当月製造費用 ÷ (完成品 − 月初仕掛品 ＋ 月末仕掛品［＋ ${w}］) × 月末仕掛品`,
+      `［＋ ${w}］は完成品のみ負担のときだけ入れる（両者負担なら分母から除く）`,
       '加工費は数量の代わりに「数量 × 加工進捗度」（完成品換算量）を使う',
-      '完成品総合原価 ＝ 月初仕掛品原価 ＋ 当月製造費用 − 月末仕掛品原価（− 仕損品評価額）',
+      `完成品総合原価 ＝ 月初仕掛品原価 ＋ 当月製造費用 − 月末仕掛品原価${shison ? '（− 仕損品評価額）' : ''}`,
     ],
     figure: {
       kind: 'wip',
@@ -147,7 +148,7 @@ function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
           ],
           right: [
             { label: '完成品', qty: `${n(completed)}個` },
-            { label: lossWord.replace('正常', ''), qty: `${n(loss)}個`, amount: burden === 'both' ? '度外視' : '完成品へ' },
+            { label: w, qty: `${n(loss)}個`, amount: burden === 'both' ? '度外視' : '完成品へ' },
             { label: '月末', qty: `${n(end)}個`, amount: n(res.endMat), solve: true },
           ],
         },
@@ -159,7 +160,7 @@ function generate(r: Rng, method: 'avg' | 'fifo'): CalcProblem {
           ],
           right: [
             { label: '完成品', qty: `${n(completed)}個` },
-            { label: lossWord.replace('正常', ''), qty: `${n(loss * lossRate)}個`, amount: burden === 'both' ? '度外視' : '完成品へ' },
+            { label: w, qty: `${n(loss * lossRate)}個`, amount: burden === 'both' ? '度外視' : '完成品へ' },
             { label: '月末', qty: `${n(endEq)}個`, amount: n(res.endConv), solve: true },
           ],
         },

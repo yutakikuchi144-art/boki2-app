@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyVariance, compareCosting, cvp, directAllocation, directVariance, processCosting, reciprocalSimple, dirOf, inputUnits, overheadVariance, roundTo, salesForMargin, salesForProfit } from './costing'
+import { applyVariance, compareCosting, cvp, directCostingPL, directAllocation, directVariance, processCosting, reciprocalSimple, dirOf, inputUnits, overheadVariance, roundTo, salesForMargin, salesForProfit } from './costing'
 
 describe('直接材料費の差異分析（CLAUDE.md の例題）', () => {
   // 標準 @500円×2kg、生産1,000個、実際 @520円×2,150kg
@@ -189,5 +189,36 @@ describe('直接原価計算と全部原価計算', () => {
     const cogs = beginCost + (o.sold - o.beginQty) * (o.varMfg + o.fixedMfg / o.produced)
     const op = sales - cogs - o.varSell * o.sold - o.fixedSell
     expect(op).toBe(r.fullOp)
+  })
+})
+
+describe('直接原価計算の損益計算書（期首製品の単価が違う・先入先出法）', () => {
+  // 販売単価2,000円、販売1,000個、期首製品100個（変動製造原価@900）、当期生産1,100個（@1,000）、
+  // 変動販売費@100、固定製造間接費300,000円、固定販売費及び一般管理費200,000円
+  const r = directCostingPL({
+    price: 2000, varMfg: 1000, varSell: 100, fixedMfg: 300000, fixedSell: 200000,
+    beginQty: 100, beginFixedUnit: 0, beginVarUnit: 900, produced: 1100, sold: 1000,
+  })
+  it('段階利益', () => {
+    expect(r.sales).toBe(2000000)
+    expect(r.varCogs).toBe(990000) // 100個 × 900 ＋ 900個 × 1,000
+    expect(r.mfgMargin).toBe(1010000)
+    expect(r.cm).toBe(910000)
+    expect(r.op).toBe(410000)
+    expect(r.endQty).toBe(200)
+    expect(r.endInv).toBe(200000)
+  })
+})
+
+describe('固定費調整（全部原価計算 → 直接原価計算）', () => {
+  // 全部原価計算の営業利益から、期末製品の固定製造間接費を引き、期首製品の分を足すと直接原価計算の営業利益
+  const o = { price: 2000, varMfg: 800, varSell: 100, fixedMfg: 600000, fixedSell: 300000, beginQty: 100, beginFixedUnit: 450, produced: 1200, sold: 1000 }
+  const r = compareCosting(o)
+  it('直接原価計算の営業利益に戻る', () => {
+    expect(r.fixedUnit).toBe(500)
+    expect(r.endFixed).toBe(150000) // 300個 × 500
+    expect(r.beginFixed).toBe(45000)
+    expect(r.fullOp - r.endFixed + r.beginFixed).toBe(r.directOp)
+    expect(r.directOp).toBe(200000) // (2,000 − 800 − 100) × 1,000 − 600,000 − 300,000
   })
 })

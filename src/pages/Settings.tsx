@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { CopyIcon, LinkIcon } from '../components/Icons'
-import { appBaseUrl, copyText } from '../lib/clipboard'
+import { appBaseUrl, copyText, downloadBackup } from '../lib/clipboard'
 import { appTopicUrl, obsidianUrl, topicLinksMarkdown } from '../lib/obsidian'
 import { ALL_TOPICS } from '../lib/stats'
-import { exportJson, importJson, updateData, useAppData } from '../lib/storage'
+import { importJson, updateData, useAppData } from '../lib/storage'
 
 export function Settings() {
   const data = useAppData()
@@ -11,12 +11,7 @@ export function Settings() {
   const [msg, setMsg] = useState('')
 
   const download = () => {
-    const blob = new Blob([exportJson()], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `boki2-record-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadBackup()
     setMsg('記録を書き出しました。もう一方の端末の「記録を読み込む」で取り込めます。')
   }
 
@@ -56,6 +51,7 @@ export function Settings() {
       <div className="card stack">
         <h2>記録の書き出し／読み込み</h2>
         <div className="sub small">PCとスマホで記録を移すときに使います。読み込むと、この端末の記録は置き換わります。</div>
+        <div className="sub small num">最後に書き出した日：{data.settings.lastBackup ?? 'まだ書き出していません'}</div>
         <div className="grid2">
           <button className="btn" onClick={download}>
             記録を書き出す

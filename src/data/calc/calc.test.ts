@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createRng } from '../../lib/rng'
-import { CALC_TEMPLATES } from './index'
+import { CALC_BY_ID, CALC_TEMPLATES } from './index'
 
 const SEEDS = 500
 
@@ -98,5 +98,24 @@ describe('直接原価計算：差 ＝ 期末の固定製造間接費 − 期首
       expect(f('fullOp') - f('directOp')).toBe(signed)
       expect(f('endFixed') - f('beginFixed')).toBe(signed)
     }
+  })
+})
+
+describe('総合原価計算：減損の問題では「仕損」と書かない', () => {
+  it.each(['calc-proc-avg', 'calc-proc-fifo'])('%s', (id) => {
+    let gen = 0
+    for (let s = 1; s <= 300; s++) {
+      const q = CALC_BY_ID.get(id)!.generate(createRng(s))
+      const all = JSON.stringify({ ...q, title: undefined })
+      if (q.text.includes('正常減損')) {
+        gen++
+        expect(all, `seed=${s}`).not.toContain('仕損')
+        expect(q.why).toContain('減損')
+      } else {
+        expect(q.text).toContain('正常仕損')
+        expect(all).not.toContain('減損')
+      }
+    }
+    expect(gen).toBeGreaterThan(50)
   })
 })

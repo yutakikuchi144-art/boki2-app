@@ -3,6 +3,7 @@ import { DB200_TABLE, db200Schedule } from '../../lib/depreciation'
 import type { Rng } from '../../lib/rng'
 import { j, y } from '../journal/types'
 import { bs, k, pl, type KessanTemplate } from './types'
+import { その他有価証券More, 法人税等More, 満期保有目的債券More, 税効果More } from './templatesMore'
 
 const n = (v: number) => v.toLocaleString('ja-JP')
 const PERIOD = '会計期間は×2年4月1日〜×3年3月31日（決算日は3月31日）。'
@@ -295,6 +296,7 @@ const 満期保有目的債券 = k('満期保有目的債券', [
       }
     },
   },
+  ...満期保有目的債券More,
 ])
 
 const その他有価証券 = k('その他有価証券', [
@@ -344,6 +346,7 @@ const その他有価証券 = k('その他有価証券', [
       }
     },
   },
+  ...その他有価証券More,
 ])
 
 const 経過勘定 = k('経過勘定', [
@@ -463,6 +466,7 @@ const 税効果 = k('税効果会計（決算）', [
       }
     },
   },
+  ...税効果More,
 ])
 
 const 法人税等 = k('法人税等', [
@@ -495,6 +499,7 @@ const 法人税等 = k('法人税等', [
       }
     },
   },
+  ...法人税等More,
 ])
 
 export const KESSAN_TEMPLATES: KessanTemplate[] = [

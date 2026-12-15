@@ -64,7 +64,7 @@ export function JournalInput({ rows, setRows, frequent }: { rows: Row[]; setRows
             {(['debit', 'credit'] as const).map((side) => (
               <div className="jcell" key={side}>
                 <button
-                  className={`acct-btn${r[side].account ? '' : ' empty'}`}
+                  className={`acct-btn${r[side].account ? (r[side].account.length >= 12 ? ' long' : '') : ' empty'}`}
                   onClick={() => setPicker({ row: i, side })}
                   aria-label={`${side === 'debit' ? '借方' : '貸方'}${i + 1}行目の勘定科目`}
                 >

@@ -1,4 +1,4 @@
-import { compareCosting, type CostingCompareInput } from '../../lib/costing'
+import { compareCosting, directCostingPL, type CostingCompareInput } from '../../lib/costing'
 import type { Rng } from '../../lib/rng'
 import { c, n, nonZero, y, type CalcField, type CalcProblem } from './types'
 
@@ -102,4 +102,131 @@ function generate(r: Rng): CalcProblem {
   }
 }
 
-export default c('直接原価計算', [{ id: 'calc-dc-diff', title: '直接原価計算と全部原価計算の営業利益の差', generate }])
+/** 固定費調整：全部原価計算の営業利益から直接原価計算の営業利益を求める */
+function generateAdjust(r: Rng): CalcProblem {
+  let o = setup(r)
+  // 期首製品があり、期首と期末の両方を調整する形にする
+  while (o.beginQty === 0) o = setup(r)
+  const res = compareCosting(o)
+  return {
+    text:
+      '当社は外部報告用に全部原価計算で損益計算書を作っている。経営管理のため、固定費調整によって直接原価計算の営業利益を求めなさい。製品の払出しは先入先出法による。期首・期末に仕掛品はない。',
+    table: [
+      ['全部原価計算の営業利益', y(res.fullOp)],
+      ['固定製造間接費（当期）', y(o.fixedMfg)],
+      ['期首製品', `${n(o.beginQty)}個（1個あたり固定製造間接費 @${n(o.beginFixedUnit)}円）`],
+      ['当期生産量', `${n(o.produced)}個`],
+      ['当期販売量', `${n(o.sold)}個`],
+    ],
+    rounding: '割り切れる数値になっています。',
+    fields: [
+      { id: 'fixedUnit', label: '当期の固定製造間接費（1個あたり）', unit: '円', answer: res.fixedUnit },
+      { id: 'endFixed', label: '期末製品に含まれる固定製造間接費', unit: '円', answer: res.endFixed },
+      { id: 'beginFixed', label: '期首製品に含まれる固定製造間接費', unit: '円', answer: res.beginFixed },
+      { id: 'directOp', label: '直接原価計算の営業利益', unit: '円', answer: res.directOp, final: true },
+    ],
+    hints: [
+      '期末製品 ＝ 期首製品 ＋ 当期生産 − 当期販売。期末製品は当期に作った分（先入先出法）なので、当期の1個あたりの固定製造間接費で評価する。',
+      '全部原価計算では、期末製品の固定製造間接費は翌期に繰り越され（費用にならない）、期首製品の分は当期の費用になっている。直接原価計算に直すには、この2つを逆向きに調整する。',
+    ],
+    why:
+      '全部原価計算と直接原価計算の営業利益の差は、固定製造間接費のうち在庫（期首・期末の製品）に含まれている分だけ。' +
+      '全部原価計算では期末製品に入った固定製造間接費が当期の費用から外れているので、直接原価計算に直すにはそれを引く（費用に戻す）。期首製品に入っていた分は全部原価計算では当期の費用になっているが、直接原価計算では前期に費用にしたので、足し戻す。',
+    calc: [
+      `期末製品：${n(o.beginQty)} ＋ ${n(o.produced)} − ${n(o.sold)} ＝ ${n(res.endQty)}個`,
+      `当期の固定製造間接費（1個あたり）：${n(o.fixedMfg)} ÷ ${n(o.produced)}個 ＝ @${n(res.fixedUnit)}`,
+      `期末製品の固定製造間接費：${n(res.endQty)}個 × @${n(res.fixedUnit)} ＝ ${y(res.endFixed)}`,
+      `期首製品の固定製造間接費：${n(o.beginQty)}個 × @${n(o.beginFixedUnit)} ＝ ${y(res.beginFixed)}`,
+      `直接原価計算の営業利益：${n(res.fullOp)} − ${n(res.endFixed)} ＋ ${n(res.beginFixed)} ＝ ${y(res.directOp)}`,
+    ],
+    formulas: [
+      '直接原価計算の営業利益 ＝ 全部原価計算の営業利益 − 期末製品の固定製造間接費 ＋ 期首製品の固定製造間接費',
+      '（逆向き）全部原価計算の営業利益 ＝ 直接原価計算の営業利益 ＋ 期末製品の固定製造間接費 − 期首製品の固定製造間接費',
+    ],
+    figure: {
+      kind: 'table',
+      head: ['固定費調整', '金額'],
+      rows: [
+        ['全部原価計算の営業利益', n(res.fullOp)],
+        ['− 期末製品の固定製造間接費', `−${n(res.endFixed)}`],
+        ['＋ 期首製品の固定製造間接費', `＋${n(res.beginFixed)}`],
+        ['直接原価計算の営業利益', n(res.directOp)],
+      ],
+      strong: [3],
+    },
+  }
+}
+
+/** 直接原価計算の損益計算書：段階利益（期首製品の変動製造原価が当期と違う） */
+function generatePL(r: Rng): CalcProblem {
+  for (;;) {
+    const o = setup(r)
+    if (o.beginQty === 0 || o.sold < o.beginQty) continue
+    const beginVarUnit = o.varMfg + nonZero(r, -4, 4) * 10
+    const p = directCostingPL({ ...o, beginVarUnit })
+    if (p.op <= 0) continue
+    return {
+      text:
+        '次の資料にもとづき、直接原価計算による損益計算書を作成し、各段階の利益を答えなさい。製品の払出しは先入先出法による。期首・期末に仕掛品はない。',
+      table: [
+        ['販売単価', `@${y(o.price)}`],
+        ['期首製品', `${n(o.beginQty)}個（1個あたり変動製造原価 @${n(beginVarUnit)}円）`],
+        ['当期生産量', `${n(o.produced)}個（1個あたり変動製造原価 @${n(o.varMfg)}円）`],
+        ['当期販売量', `${n(o.sold)}個`],
+        ['製品1個あたりの変動販売費', `@${y(o.varSell)}`],
+        ['固定製造間接費（当期）', y(o.fixedMfg)],
+        ['固定販売費及び一般管理費', y(o.fixedSell)],
+      ],
+      rounding: '割り切れる数値になっています。',
+      fields: [
+        { id: 'sales', label: '売上高', unit: '円', answer: p.sales },
+        { id: 'varCogs', label: '変動売上原価', unit: '円', answer: p.varCogs },
+        { id: 'mfgMargin', label: '変動製造マージン', unit: '円', answer: p.mfgMargin },
+        { id: 'cm', label: '貢献利益', unit: '円', answer: p.cm, final: true },
+        { id: 'op', label: '営業利益', unit: '円', answer: p.op, final: true },
+        { id: 'endInv', label: '期末製品棚卸高（直接原価計算）', unit: '円', answer: p.endInv, final: true },
+      ],
+      hints: [
+        '先入先出法：売れた製品は、まず期首製品から、残りが当期に作った製品。変動売上原価は単価の違う2つの部分の合計。',
+        '売上高 − 変動売上原価 ＝ 変動製造マージン、そこから変動販売費を引くと貢献利益、さらに固定費（固定製造間接費と固定販売費及び一般管理費）を全額引くと営業利益。',
+      ],
+      why:
+        '直接原価計算では、費用を売上に比例する変動費と、売上に関係なく一定の固定費に分ける。売上原価には変動製造原価だけを入れ、固定製造間接費はその期の費用として全額差し引く。' +
+        'こうすると、売上が1単位増えたときに増える利益（貢献利益）が見えるので、CVP分析などの意思決定に使いやすい。期末製品も変動製造原価だけで評価する。',
+      calc: [
+        `売上高：@${n(o.price)} × ${n(o.sold)}個 ＝ ${y(p.sales)}`,
+        `変動売上原価：期首 ${n(o.beginQty)}個 × @${n(beginVarUnit)} ＋ 当期分 ${n(o.sold - o.beginQty)}個 × @${n(o.varMfg)} ＝ ${y(p.varCogs)}`,
+        `変動製造マージン：${n(p.sales)} − ${n(p.varCogs)} ＝ ${y(p.mfgMargin)}`,
+        `貢献利益：${n(p.mfgMargin)} − 変動販売費 ${n(p.varSellTotal)}（@${n(o.varSell)} × ${n(o.sold)}個） ＝ ${y(p.cm)}`,
+        `営業利益：${n(p.cm)} − 固定費 ${n(p.fixedTotal)}（${n(o.fixedMfg)} ＋ ${n(o.fixedSell)}） ＝ ${y(p.op)}`,
+        `期末製品：${n(p.endQty)}個 × @${n(o.varMfg)} ＝ ${y(p.endInv)}`,
+      ],
+      formulas: [
+        '売上高 − 変動売上原価 ＝ 変動製造マージン',
+        '変動製造マージン − 変動販売費 ＝ 貢献利益',
+        '貢献利益 − 固定費（固定製造間接費 ＋ 固定販売費及び一般管理費）＝ 営業利益',
+      ],
+      figure: {
+        kind: 'table',
+        head: ['直接原価計算の損益計算書', '金額'],
+        rows: [
+          ['売上高', n(p.sales)],
+          ['変動売上原価', n(p.varCogs)],
+          ['変動製造マージン', n(p.mfgMargin)],
+          ['変動販売費', n(p.varSellTotal)],
+          ['貢献利益', n(p.cm)],
+          ['固定製造間接費', n(o.fixedMfg)],
+          ['固定販売費及び一般管理費', n(o.fixedSell)],
+          ['営業利益', n(p.op)],
+        ],
+        strong: [4, 7],
+      },
+    }
+  }
+}
+
+export default c('直接原価計算', [
+  { id: 'calc-dc-diff', title: '直接原価計算と全部原価計算の営業利益の差', generate },
+  { id: 'calc-dc-adjust', title: '固定費調整（全部原価計算 → 直接原価計算）', generate: generateAdjust },
+  { id: 'calc-dc-pl', title: '直接原価計算の損益計算書（段階利益）', generate: generatePL },
+])

@@ -1,3 +1,6 @@
+import { dateKey } from './dates'
+import { exportJson, markBackedUp } from './storage'
+
 /** クリップボードへコピー。成功したら true */
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -29,3 +32,10 @@ export function downloadText(text: string, filename: string, type = 'text/markdo
 
 /** このアプリの公開URL（ハッシュより前） */
 export const appBaseUrl = () => `${location.origin}${import.meta.env.BASE_URL}`
+
+/** 記録をJSONファイルに書き出し、書き出した日を残す */
+export function downloadBackup() {
+  const today = dateKey()
+  downloadText(exportJson(), `boki2-record-${today}.json`, 'application/json')
+  markBackedUp(today)
+}

@@ -360,3 +360,18 @@ export function compareCosting(o: CostingCompareInput): CostingCompareResult {
   const fullOp = roundTo(directOp + endFixed - beginFixed, 6)
   return { endQty, cm, directOp, fixedUnit, endFixed, beginFixed, fullOp, diff: roundTo(fullOp - directOp, 6) }
 }
+
+/**
+ * 直接原価計算の損益計算書（段階利益）。製品の払出しは先入先出法（販売量 ≧ 期首製品）。
+ * 期首製品の変動製造原価の単価は、当期の単価と違ってよい。
+ */
+export function directCostingPL(o: CostingCompareInput & { beginVarUnit: number }) {
+  const sales = o.price * o.sold
+  const varCogs = o.beginQty * o.beginVarUnit + (o.sold - o.beginQty) * o.varMfg
+  const mfgMargin = sales - varCogs
+  const varSellTotal = o.varSell * o.sold
+  const cm = mfgMargin - varSellTotal
+  const fixedTotal = o.fixedMfg + o.fixedSell
+  const endQty = o.beginQty + o.produced - o.sold
+  return { sales, varCogs, mfgMargin, varSellTotal, cm, fixedTotal, op: cm - fixedTotal, endQty, endInv: endQty * o.varMfg }
+}

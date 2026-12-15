@@ -33,6 +33,8 @@ export interface Settings {
   obsidian: ObsidianSettings
   /** 模試タイマーの目安時間と解く順 */
   timerPlan: TimerPlan
+  /** 最後に記録を書き出した日（'YYYY-MM-DD'）。一度もなければ null */
+  lastBackup: string | null
 }
 
 export interface AppData {
@@ -49,7 +51,7 @@ export function emptyData(): AppData {
     schema: 1,
     attempts: [],
     review: {},
-    settings: { dark: false, obsidian: { ...DEFAULT_OBSIDIAN, noteMap: {} }, timerPlan: { ...DEFAULT_PLAN, minutes: { ...DEFAULT_PLAN.minutes } } },
+    settings: { dark: false, obsidian: { ...DEFAULT_OBSIDIAN, noteMap: {} }, timerPlan: { ...DEFAULT_PLAN, minutes: { ...DEFAULT_PLAN.minutes } }, lastBackup: null },
   }
 }
 
@@ -90,6 +92,7 @@ export function normalize(raw: unknown): AppData {
       dark: !!r.settings?.dark,
       obsidian: { ...base.settings.obsidian, ...(r.settings?.obsidian ?? {}) },
       timerPlan: normalizePlan(r.settings?.timerPlan),
+      lastBackup: typeof r.settings?.lastBackup === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.settings.lastBackup) ? r.settings.lastBackup : null,
     },
   }
 }
@@ -144,6 +147,27 @@ export function useAppData(): AppData {
 /** 記録の書き出し（PC⇔スマホの手動移行用） */
 export function exportJson(): string {
   return JSON.stringify({ app: 'boki2-app', exportedAt: new Date().toISOString(), data: getData() }, null, 2)
+}
+
+/** 記録を書き出した日を残す（バックアップのおすすめ表示に使う） */
+export function markBackedUp(day: string) {
+  updateData((d) => ({ ...d, settings: { ...d.settings, lastBackup: day } }))
+}
+
+/** バックアップをすすめる日数 */
+export const BACKUP_DAYS = 7
+
+/**
+ * 最後に書き出してから7日以上たっていれば、たった日数を返す（すすめない場合は null）。
+ * 一度も書き出していなければ、最初に解いた日から数える。まだ何も解いていなければすすめない。
+ */
+export function backupDue(d: AppData, today: string): number | null {
+  const base = d.settings.lastBackup ?? d.attempts.reduce<string | null>((min, a) => (min === null || a.day < min ? a.day : min), null)
+  if (!base) return null
+  const [y1, m1, d1] = base.split('-').map(Number)
+  const [y2, m2, d2] = today.split('-').map(Number)
+  const days = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000)
+  return days >= BACKUP_DAYS ? days : null
 }
 
 /** 記録の読み込み。成功したら件数を返す */
